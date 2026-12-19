@@ -1,0 +1,140 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Adaptive Cache Engine</title>
+<link rel="stylesheet" href="/static/style.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<header>
+  <div class="brand">Adaptive Cache Engine <span class="muted">C core · Flask · ctypes</span></div>
+  <nav>
+    <button class="tab active" data-tab="sim">Simulator</button>
+    <button class="tab" data-tab="bench">Benchmark</button>
+    <button class="tab" data-tab="api">API Caching Demo</button>
+  </nav>
+</header>
+
+<main>
+<!-- ================= SIMULATOR ================= -->
+<section id="sim" class="panel active">
+  <div class="layout">
+    <aside class="card controls">
+      <h3>Configuration</h3>
+      <label>Policy
+        <select id="sim-policy">
+          <option value="lru">LRU</option><option value="lfu">LFU</option>
+          <option value="second_chance">Second Chance (Clock)</option><option value="adaptive">Adaptive</option>
+        </select></label>
+      <label>Capacity <input id="sim-capacity" type="number" min="1" max="16" value="4"></label>
+      <div id="adaptive-config" class="hidden">
+        <label>Window <input id="sim-window" type="number" value="12"></label>
+        <label>Evaluate every <input id="sim-interval" type="number" value="12"></label>
+        <label>Threshold (pts) <input id="sim-threshold" type="number" value="5"></label>
+      </div>
+      <button id="sim-apply" class="primary">Apply &amp; reset</button>
+
+      <h3>Requests</h3>
+      <div class="row"><input id="sim-key" placeholder="key, e.g. A"><button id="sim-send">Send</button></div>
+      <label>Sequence <textarea id="sim-seq" rows="3">A B C D A B E A B C D E</textarea></label>
+      <div class="row">
+        <button id="sim-random">Random</button>
+        <button id="sim-step">Step</button>
+        <button id="sim-play">Play</button>
+      </div>
+      <label>Speed <input id="sim-speed" type="range" min="150" max="1500" value="700"></label>
+      <div class="queue" id="sim-queue"></div>
+    </aside>
+
+    <div class="main-col">
+      <div class="stats" id="sim-stats"></div>
+      <div class="card">
+        <div class="card-head"><h3 id="viz-title">Data structure</h3><span id="sim-result" class="badge"></span></div>
+        <div id="viz"></div>
+        <div id="hash-view"></div>
+      </div>
+      <div class="card">
+        <h3>What the C engine did</h3>
+        <ol id="sim-trace" class="trace"></ol>
+      </div>
+      <div class="card hidden" id="adaptive-card">
+        <h3>Adaptive engine</h3>
+        <p id="adaptive-reason" class="muted"></p>
+        <div id="adaptive-rates"></div>
+        <div id="adaptive-history"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= BENCHMARK ================= -->
+<section id="bench" class="panel">
+  <div class="card">
+    <h3>Workload</h3>
+    <div class="form-grid">
+      <label>Pattern <select id="b-workload">
+        <option value="recency">Recency-heavy</option><option value="frequency">Frequency-heavy</option>
+        <option value="uniform">Uniform random</option><option value="sequential">Sequential scan</option>
+        <option value="mixed" selected>Mixed</option><option value="changing">Changing (3 phases)</option>
+        <option value="custom">Custom sequence</option></select></label>
+      <label>Capacity <input id="b-capacity" type="number" value="50"></label>
+      <label>Requests <input id="b-requests" type="number" value="50000"></label>
+      <label>Unique keys <input id="b-unique" type="number" value="500"></label>
+      <label>Seed <input id="b-seed" type="number" value="42"></label>
+      <label>Adaptive interval <input id="b-interval" type="number" value="500"></label>
+      <label>Threshold (pts) <input id="b-threshold" type="number" value="5"></label>
+      <label>Repeats <input id="b-repeats" type="number" value="5"></label>
+    </div>
+    <label id="b-custom-wrap" class="hidden">Custom keys (space separated)
+      <textarea id="b-custom" rows="2">A B C A B D A E A B C D</textarea></label>
+    <div class="row"><button id="b-run" class="primary">Run benchmark</button>
+      <button id="b-csv" disabled>Export CSV</button><span id="b-status" class="muted"></span></div>
+  </div>
+  <div id="b-output" class="hidden">
+    <div class="callout" id="b-best"></div>
+    <div class="chart-grid">
+      <div class="card"><h3>Hit rate (%)</h3><canvas id="c-hit"></canvas></div>
+      <div class="card"><h3>C execution time (ns / request)</h3><canvas id="c-time"></canvas></div>
+      <div class="card"><h3>Evictions</h3><canvas id="c-evict"></canvas></div>
+    </div>
+    <div class="card"><h3>Results</h3><div class="table-wrap"><table id="b-table"></table></div>
+      <p class="note">Time = median of repeated runs of the C access loop only (no Python/HTTP overhead).
+      Memory = <b>estimated</b> data-structure bytes from sizeof() (value strings excluded), not process memory.</p></div>
+    <div class="card"><h3>Adaptive switching timeline</h3><div id="b-history"></div></div>
+  </div>
+</section>
+
+<!-- ================= API DEMO ================= -->
+<section id="api" class="panel">
+  <div class="layout">
+    <aside class="card controls">
+      <h3>Cache settings</h3>
+      <label>Policy <select id="a-policy"><option value="lru">LRU</option><option value="lfu">LFU</option>
+        <option value="second_chance">Second Chance</option><option value="adaptive">Adaptive</option></select></label>
+      <label>TTL seconds (0 = off) <input id="a-ttl" type="number" value="10" step="0.5"></label>
+      <button id="a-apply">Apply (clears cache)</button>
+      <h3>Request</h3>
+      <label>Product key <input id="a-key" value="p1"></label>
+      <label>Mode <select id="a-mode"><option value="cached">With C cache</option>
+        <option value="uncached">Without cache</option></select></label>
+      <label>Artificial backend delay (ms) <input id="a-delay" type="number" value="300"></label>
+      <button id="a-send" class="primary">Send request</button>
+      <label>Batch keys <input id="a-batch-keys" value="p1 p2 p3 p1 p2 p1 p4 p1"></label>
+      <button id="a-batch">Send batch</button>
+      <p class="note">The backend is a local function that sleeps for the configured delay to
+        <b>simulate</b> an expensive call. It is not a real external API.</p>
+    </aside>
+    <div class="main-col">
+      <div class="stats" id="a-summary"></div>
+      <div class="card"><h3>Server-side latency per request (ms)</h3><canvas id="c-latency" height="110"></canvas></div>
+      <div class="card"><h3>Last response</h3><pre id="a-response" class="mono">—</pre></div>
+      <div class="card"><h3>Request log</h3><div class="table-wrap"><table id="a-log"></table></div></div>
+    </div>
+  </div>
+</section>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>
