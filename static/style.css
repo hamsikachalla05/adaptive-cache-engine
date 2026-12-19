@@ -99,7 +99,7 @@ button:disabled { opacity: .45; cursor: default; }
 #viz { min-height: 220px; display: flex; align-items: center; justify-content: center; padding: 30px 6px 18px; overflow-x: auto; }
 .node { font-family: var(--mono); border: 1.5px solid var(--line-strong); border-radius: 8px; padding: 8px 12px;
   min-width: 74px; text-align: center; background: var(--panel-2); position: relative;
-  transition: border-color .25s, background .25s, transform .45s cubic-bezier(.2,.7,.2,1), opacity .4s; }
+  transition: border-color .4s, background .4s, transform .8s cubic-bezier(.2,.7,.2,1), opacity .6s; }
 .node .k { font-weight: 700; font-size: 18px; line-height: 1.25; }
 .node .m { font-size: 11px; color: var(--muted); }
 .node.touched { border-color: var(--hit); background: var(--hit-soft); }
@@ -138,7 +138,7 @@ button:disabled { opacity: .45; cursor: default; }
   border: 1.5px dashed var(--line-strong); border-radius: 50%; }
 .clock .node { position: absolute; transform: translate(-50%, -50%); }
 .hand { position: absolute; left: 50%; top: 50%; width: 88px; height: 3px; margin-top: -1.5px; background: var(--accent);
-  border-radius: 2px; transform-origin: 0 50%; transition: transform .35s ease; }
+  border-radius: 2px; transform-origin: 0 50%; transition: transform .6s ease; }
 .hand::after { content: ""; position: absolute; right: -4px; top: -4.5px; border: 6px solid transparent; border-left: 9px solid var(--accent); }
 .hub { position: absolute; left: 50%; top: 50%; transform: translate(-50%, 16px); font-size: 11px; color: var(--muted);
   text-align: center; white-space: nowrap; font-family: var(--mono); }

@@ -83,7 +83,9 @@ function drawHistory() {
   box.scrollTop = box.scrollHeight;                 // keep the newest row in view
 }
 
-function speed() { return 1650 - Number($("sim-speed").value); }
+// Pause between Play steps in ms (slider value). Slow by default so each step can be explained.
+function speed() { return Number($("sim-speed").value); }
+$("sim-speed").oninput = () => ($("sim-speed-label").textContent = (speed() / 1000).toFixed(2).replace(/\.?0+$/, "") + " s");
 
 async function simReset() {
   stopPlay();
@@ -153,7 +155,7 @@ async function animateSweep(state) {
   for (const slot of visited) {
     rotateHand(slot, lastState.entries.length);
     document.querySelectorAll(".clock .node").forEach((n) => n.classList.toggle("sweep", Number(n.dataset.slot) === slot));
-    await sleep(Math.min(420, speed() / 2));
+    await sleep(Math.min(1200, speed() / 3));        // one clock-hand move at a time, visibly
   }
 }
 
