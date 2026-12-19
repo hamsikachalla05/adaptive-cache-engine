@@ -122,6 +122,16 @@ class FlaskTests(unittest.TestCase):
         lru = custom["results"][0]
         self.assertEqual((lru["hits"], lru["misses"]), (2, 4))   # traced by hand
 
+    def test_policy_timeline_segments(self):
+        self.client.post("/api/sim/reset", json={"policy": "adaptive", "capacity": 2, "window": 12, "interval": 12})
+        for key in "H H X1 X2 H X3 X4 H X5 X6 H X7 H X8 X9 H".split():
+            data = self.client.post("/api/sim/request", json={"key": key}).get_json()
+        segments = data["segments"]
+        self.assertEqual([s["policy"] for s in segments], ["LRU", "LFU"])
+        self.assertEqual((segments[0]["start"], segments[0]["end"], segments[1]["end"]), (1, 11, 16))
+        hits = sum(round(s["hit_rate"] * (s["end"] - s["start"] + 1) / 100) for s in segments)
+        self.assertEqual(hits, data["stats"]["hits"])     # segments account for every hit
+
     def test_api_demo_cache_hit_and_ttl(self):
         self.client.post("/api/demo/config", json={"policy": "lru", "ttl": 0.2})
         first = self.client.post("/api/demo/fetch", json={"key": "p1", "delay_ms": 100}).get_json()
@@ -131,7 +141,7 @@ class FlaskTests(unittest.TestCase):
         self.assertLess(second["latency_ms"], first["latency_ms"])
         time.sleep(0.25)
         third = self.client.post("/api/demo/fetch", json={"key": "p1", "delay_ms": 10}).get_json()
-        self.assertEqual(third["status"], "MISS")          # TTL expired
+        self.assertEqual(third["status"], "EXPIRED")       # TTL expired
         uncached = self.client.post("/api/demo/fetch", json={"key": "p1", "mode": "uncached",
                                                              "delay_ms": 10}).get_json()
         self.assertEqual(uncached["status"], "NO CACHE")

@@ -96,6 +96,7 @@ static void remember_switch(Cache *cache, int from, int to, double rates[])
     record->from_policy = from;
     record->to_policy = to;
     memcpy(record->hit_rates, rates, NUM_POLICIES * sizeof(double));
+    record->hits_before = cache->hits;
 }
 
 static void evaluate(Cache *cache, int early)

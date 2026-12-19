@@ -27,7 +27,8 @@ class EntryInfo(ctypes.Structure):       # mirrors EntryInfo in core/common.h
     _fields_ = [("key", ctypes.c_char * MAX_KEY_LEN), ("value", ctypes.c_char_p),
                 ("expire_at", ctypes.c_double), ("frequency", ctypes.c_longlong),
                 ("last_used", ctypes.c_longlong), ("ref_bit", ctypes.c_int),
-                ("slot", ctypes.c_int), ("bucket", ctypes.c_int), ("in_use", ctypes.c_int)]
+                ("slot", ctypes.c_int), ("bucket", ctypes.c_int), ("in_use", ctypes.c_int),
+                ("next_victim", ctypes.c_int)]
 
 
 class CacheStats(ctypes.Structure):      # mirrors CacheStats in core/cache.h
@@ -44,7 +45,8 @@ class CacheStats(ctypes.Structure):      # mirrors CacheStats in core/cache.h
 
 class SwitchRecord(ctypes.Structure):    # mirrors SwitchRecord in core/cache.h
     _fields_ = [("request_number", ctypes.c_longlong), ("from_policy", ctypes.c_int),
-                ("to_policy", ctypes.c_int), ("hit_rates", ctypes.c_double * 3)]
+                ("to_policy", ctypes.c_int), ("hit_rates", ctypes.c_double * 3),
+                ("hits_before", ctypes.c_longlong)]
 
 
 def _load_library():
@@ -176,6 +178,7 @@ class Cache:
                 "key": e.key.decode(), "value": e.value.decode() if e.value else None,
                 "expire_at": e.expire_at, "frequency": e.frequency, "last_used": e.last_used,
                 "ref_bit": e.ref_bit, "slot": e.slot, "bucket": e.bucket, "in_use": bool(e.in_use),
+                "next_victim": bool(e.next_victim),
             })
         return result
 
@@ -191,7 +194,8 @@ class Cache:
         count = _lib.cache_switch_history(self._handle, records, 64)
         return [{"request": r.request_number, "from": POLICY_NAMES[r.from_policy],
                  "to": POLICY_NAMES[r.to_policy],
-                 "rates": [round(x, 2) for x in r.hit_rates]} for r in records[:count]]
+                 "rates": [round(x, 2) for x in r.hit_rates],
+                 "hits_before": r.hits_before} for r in records[:count]]
 
     def close(self):
         if getattr(self, "_handle", None):

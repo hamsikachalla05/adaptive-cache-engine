@@ -213,6 +213,7 @@ void lfu_free(LFUCache *cache)
 int lfu_snapshot(LFUCache *cache, EntryInfo *out, int max)
 {
     int count = 0;
+    LFUEntry *victim = cache->size == cache->capacity ? find_victim(cache) : NULL;
     for (int i = 0; i < cache->capacity && count < max; i++) {
         LFUEntry *entry = &cache->entries[i];
         EntryInfo *info = &out[count++];
@@ -227,6 +228,7 @@ int lfu_snapshot(LFUCache *cache, EntryInfo *out, int max)
         info->last_used = entry->last_used;
         info->bucket = ht_bucket(cache->table, entry->key);
         info->in_use = 1;
+        info->next_victim = (entry == victim);
     }
     return count;
 }

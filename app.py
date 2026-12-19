@@ -49,16 +49,41 @@ def number(data, name, default, low, high, kind=int):
     return max(low, min(high, value))
 
 
+def policy_segments(history, total_requests, total_hits):
+    """Turn the C engine's switch history into Gantt segments:
+    which policy was active for which request range, its live hit rate there,
+    and why it was chosen. Adaptive mode always starts with LRU."""
+    segments, start, hits_start = [], 1, 0
+    policy, reason = "LRU", "Starting policy (no evaluation yet)"
+    for h in history:
+        end = h["request"] - 1
+        if end >= start:
+            segments.append({"policy": policy, "start": start, "end": end, "reason": reason,
+                             "hit_rate": round(100 * (h["hits_before"] - hits_start) / (end - start + 1), 1)})
+        names = ["LRU", "LFU", "Second Chance"]
+        rates = dict(zip(names, h["rates"]))
+        reason = (f"Switched from {h['from']}: replay hit rate {rates[h['to']]}% vs "
+                  f"{rates[h['from']]}% (+{rates[h['to']] - rates[h['from']]:.1f} pts)")
+        policy, start, hits_start = h["to"], h["request"], h["hits_before"]
+    if total_requests >= start:
+        segments.append({"policy": policy, "start": start, "end": total_requests, "reason": reason,
+                         "hit_rate": round(100 * (total_hits - hits_start) / (total_requests - start + 1), 1)})
+    return segments
+
+
 def simulator_state(extra=None):
     cache = simulator["cache"]
+    stats = cache.stats()
+    history = cache.switch_history()
     state = {
         "mode": simulator["mode"],
         "mode_label": MODES[simulator["mode"]][0],
-        "stats": cache.stats(),
+        "stats": stats,
         "entries": cache.snapshot(),
         "trace": cache.trace(),
         "reason": cache.adaptive_reason() if MODES[simulator["mode"]][1] == "adaptive" else "",
-        "history": cache.switch_history(),
+        "history": history,
+        "segments": policy_segments(history, stats["hits"] + stats["misses"], stats["hits"]),
     }
     state.update(extra or {})
     return state
@@ -126,15 +151,25 @@ def benchmark():
                                  number(data, "aging", 10 * capacity, 1, 10**7)))
 
 
-def run_benchmark(keys, capacity, interval, threshold, repeats, aging):
-    """Run the same key sequence through every mode; time only the C access loop."""
+def run_benchmark(keys, capacity, interval, threshold, repeats, aging, points=25):
+    """Run the same key sequence through every mode; time only the C access loop.
+    The sequence is fed in `points` chunks so we can also record the hit rate of
+    each chunk (hit rate over time); chunk times are summed."""
     results = []
+    chunk = max(1, -(-len(keys) // points))           # ceiling division
     for mode, (label, policy, _, _) in MODES.items():
         times = []
         for _ in range(repeats):                      # identical, fresh cache each run
             cache = make_cache(mode, capacity, window=interval, interval=interval,
                                threshold=threshold, aging=aging)
-            times.append(cache.run_sequence(keys))
+            elapsed, curve, previous_hits = 0.0, [], 0
+            for i in range(0, len(keys), chunk):
+                part = keys[i:i + chunk]
+                elapsed += cache.run_sequence(part)
+                hits = cache.stats()["hits"]
+                curve.append(round(100 * (hits - previous_hits) / len(part), 2))
+                previous_hits = hits
+            times.append(elapsed)
             stats = cache.stats()
             history = cache.switch_history()
             cache.close()
@@ -153,10 +188,13 @@ def run_benchmark(keys, capacity, interval, threshold, repeats, aging):
             "switches": stats["switches"], "agings": stats["agings"],
             "final_policy": stats["policy"],
             "history": history if adaptive else [],
+            "segments": policy_segments(history, len(keys), stats["hits"]) if adaptive else [],
+            "curve": curve,
         })
     best = max(results, key=lambda r: r["hit_rate"])
     return {"results": results, "best": best["policy"], "repeats": repeats, "capacity": capacity,
-            "unique_keys": len(set(keys)), "aging_interval": aging, "interval": interval}
+            "unique_keys": len(set(keys)), "aging_interval": aging, "interval": interval,
+            "curve_step": chunk}
 
 
 # ---------------- D. API caching demo ----------------
@@ -190,8 +228,11 @@ def demo_fetch():
     start = time.perf_counter()
     try:
         if use_cache:
+            expirations_before = cache.stats()["expirations"]
             value = cache.get(key)
             status = "HIT" if value is not None else "MISS"
+            if value is None and cache.stats()["expirations"] > expirations_before:
+                status = "EXPIRED"                    # miss caused by TTL, not by absence
             if value is None:
                 value = slow_product_lookup(key, delay_ms)
                 cache.put(key, value)

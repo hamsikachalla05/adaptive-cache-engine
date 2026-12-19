@@ -25,6 +25,7 @@ typedef struct {
     int       from_policy;
     int       to_policy;
     double    hit_rates[NUM_POLICIES]; /* replay hit rates that caused the switch */
+    long long hits_before;             /* live hits before this request (for timelines) */
 } SwitchRecord;
 
 typedef struct {

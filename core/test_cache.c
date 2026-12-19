@@ -289,6 +289,37 @@ static void test_second_chance(void)
     cache_free(cache);
 }
 
+static void test_next_victim_prediction(void)
+{
+    printf("  next_victim flag predicts the real eviction\n");
+    srand(7);
+    for (int i = 0; i < 3; i++) {
+        Cache *cache = cache_create(POLICIES[i], 4, 0);
+        cache_set_lfu_aging(cache, i == 1 ? 9 : 0);   /* include aging for LFU */
+        int predictions = 0, correct = 0;
+        char key[16];
+        for (int r = 0; r < 3000; r++) {
+            sprintf(key, "k%d", rand() % 9);
+            EntryInfo entries[4], info;
+            char predicted[MAX_KEY_LEN] = "";
+            int n = cache_snapshot(cache, entries, 4);
+            for (int e = 0; e < n; e++)
+                if (entries[e].next_victim)
+                    copy_key(predicted, entries[e].key);
+            int will_evict = stats_of(cache).size == 4 && !find_entry(cache, key, &info);
+            /* aging can run during this lookup and change LFU's choice; skip those */
+            int aging_now = i == 1 && ((LFUCache *)cache->instance)->lookups_since_aging == 8;
+            cache_access(cache, key);
+            if (will_evict && !aging_now) {
+                predictions++;
+                correct += predicted[0] != '\0' && !contains(cache, predicted);
+            }
+        }
+        CHECK(predictions > 100 && predictions == correct, "every predicted victim was the one evicted");
+        cache_free(cache);
+    }
+}
+
 static void test_ttl(void)
 {
     printf("  TTL expiration\n");
@@ -457,6 +488,7 @@ int main(void)
     test_lfu_frequency_and_ties();
     test_lfu_aging();
     test_second_chance();
+    test_next_victim_prediction();
     test_ttl();
     test_adaptive_switch();
     test_dynamic_adaptive();

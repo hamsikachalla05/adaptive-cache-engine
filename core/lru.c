@@ -179,6 +179,8 @@ int lru_snapshot(LRUCache *cache, EntryInfo *out, int max)
         info->in_use = 1;
         count++;
     }
+    if (count > 0 && cache->size == cache->capacity)
+        out[count - 1].next_victim = 1;     /* the node before tail goes first */
     return count;
 }
 

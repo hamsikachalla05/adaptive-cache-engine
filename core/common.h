@@ -28,6 +28,7 @@ typedef struct {
     int         slot;         /* LRU: position from MRU end, LFU/SC: array index */
     int         bucket;       /* hash table bucket this key lives in */
     int         in_use;       /* 0 for an empty LFU/SC slot */
+    int         next_victim;  /* 1 = this entry would be evicted next (only set when full) */
 } EntryInfo;
 
 void   trace_add(char *trace, const char *format, ...);  /* append one line of explanation */

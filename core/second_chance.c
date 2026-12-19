@@ -161,10 +161,24 @@ void sc_free(SecondChanceCache *cache)
     free(cache);
 }
 
+/* Which slot the next sweep would evict, WITHOUT changing anything: the first
+ * slot with ref 0 starting at the hand; if every bit is 1, the sweep clears
+ * them all and comes back to the hand's own slot. */
+static int next_victim_slot(SecondChanceCache *cache)
+{
+    for (int k = 0; k < cache->capacity; k++) {
+        int i = (cache->hand + k) % cache->capacity;
+        if (cache->slots[i].ref_bit == 0)
+            return i;
+    }
+    return cache->hand;
+}
+
 /* Fill `out` with every slot in circular-array order (empty slots included). */
 int sc_snapshot(SecondChanceCache *cache, EntryInfo *out, int max)
 {
     int count = 0;
+    int victim = cache->size == cache->capacity ? next_victim_slot(cache) : -1;
     for (int i = 0; i < cache->capacity && count < max; i++) {
         SCSlot *slot = &cache->slots[i];
         EntryInfo *info = &out[count++];
@@ -178,6 +192,7 @@ int sc_snapshot(SecondChanceCache *cache, EntryInfo *out, int max)
         info->ref_bit = slot->ref_bit;
         info->bucket = ht_bucket(cache->table, slot->key);
         info->in_use = 1;
+        info->next_victim = (i == victim);
     }
     return count;
 }
