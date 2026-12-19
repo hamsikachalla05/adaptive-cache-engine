@@ -37,6 +37,11 @@ typedef struct {
     double    eval_seconds;            /* total time spent evaluating + migrating */
     long long memory_bytes;            /* ESTIMATED structure bytes (values excluded) */
     double    last_rates[NUM_POLICIES];/* hit rates from the latest evaluation */
+    int       dynamic;                 /* 1 = dynamic evaluation interval */
+    int       current_interval;        /* requests until the next scheduled evaluation */
+    int       early_evaluations;       /* evaluations triggered by a hit-rate drop */
+    int       lfu_aging_interval;      /* 0 = standard LFU */
+    int       agings;                  /* LFU aging passes so far (active LFU only) */
 } CacheStats;
 
 typedef struct {
@@ -48,6 +53,7 @@ typedef struct {
     long long hits, misses, evictions, expirations;
     int    tracing;
     char   trace[TRACE_LEN];
+    int    lfu_aging_interval; /* passed to every LFU structure this cache creates */
 
     /* adaptive mode */
     int    adaptive;
@@ -55,13 +61,21 @@ typedef struct {
     char  *window;          /* ring buffer of the last window_size keys,
                                key i is at window + i * MAX_KEY_LEN */
     int    window_size, window_count, window_next;
-    int    eval_interval;   /* evaluate after this many requests */
+    int    eval_interval;   /* base interval: evaluate after this many requests */
     double threshold;       /* switch only if better by more than this (percentage points) */
     int    since_eval;
     int    switches, evaluations;
     double eval_seconds;
     double last_rates[NUM_POLICIES];
-    char   reason[256];
+    char   reason[320];
+
+    /* dynamic evaluation (optional, off = original fixed-interval mode) */
+    int    dynamic;
+    int    current_interval;   /* grows while stable, back to eval_interval on change */
+    int    period_hits;        /* live hits since the last evaluation */
+    int    period_requests;    /* live requests since the last evaluation */
+    double reference_rate;     /* live hit rate of the previous period, -1 = unknown */
+    int    early_evaluations;
     SwitchRecord history[MAX_HISTORY];
     int    history_count;
 } Cache;
@@ -82,9 +96,12 @@ void        cache_set_ttl(Cache *cache, double ttl_seconds);
 void        cache_set_manual_time(Cache *cache, double now);
 double      cache_run_sequence(Cache *cache, const char *keys_text);
 const char *cache_policy_name(int policy);
+void        cache_set_lfu_aging(Cache *cache, int aging_interval);   /* 0 = standard LFU */
 
 /* ---- adaptive engine (adaptive.c) ---- */
 int         cache_configure_adaptive(Cache *cache, int window_size, int eval_interval, double threshold);
+void        cache_set_adaptive_dynamic(Cache *cache, int on);       /* 0 = fixed interval */
+void        adaptive_record_result(Cache *cache, int hit);
 const char *cache_adaptive_reason(Cache *cache);
 int         cache_switch_history(Cache *cache, SwitchRecord *out, int max);
 int         cache_migrate(Cache *cache, int new_policy);

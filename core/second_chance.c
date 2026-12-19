@@ -116,7 +116,7 @@ int sc_put(SecondChanceCache *cache, const char *key, const char *value, double 
         evicted = 1;
     }
 
-    if (!ht_put(cache->table, key, slot)) {
+    if (slot == NULL || !ht_put(cache->table, key, slot)) {     /* no free slot / no memory */
         free(value_copy);
         return -1;
     }

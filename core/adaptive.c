@@ -11,6 +11,14 @@
  *    The threshold stops the cache flip-flopping when results are close.
  * 4. Switching = migration: entries are copied from the old structure into a
  *    new one (least valuable first), keeping values and expiry times.
+ *
+ * Two evaluation schedules:
+ *  - FIXED (original): evaluate exactly every eval_interval requests.
+ *  - DYNAMIC (optional): the gap between evaluations doubles each time the
+ *    policy is kept (stable workload, up to 8 x eval_interval), and goes back to
+ *    eval_interval after a switch. Between evaluations the LIVE hit rate is
+ *    watched: if it falls more than `threshold` points below the previous
+ *    period's rate, an early evaluation runs immediately.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -37,10 +45,24 @@ int cache_configure_adaptive(Cache *cache, int window_size, int eval_interval, d
     cache->evaluations = 0;
     cache->eval_seconds = 0;
     cache->history_count = 0;
+    cache->current_interval = eval_interval;
+    cache->period_hits = 0;
+    cache->period_requests = 0;
+    cache->reference_rate = -1;            /* no previous period yet */
+    cache->early_evaluations = 0;
     memset(cache->last_rates, 0, sizeof(cache->last_rates));
     snprintf(cache->reason, sizeof(cache->reason),
              "No evaluation yet: waiting for %d requests", eval_interval);
     return 1;
+}
+
+/* 1 = dynamic evaluation interval, 0 = original fixed interval. */
+void cache_set_adaptive_dynamic(Cache *cache, int on)
+{
+    if (cache == NULL || !cache->adaptive)
+        return;
+    cache->dynamic = on ? 1 : 0;
+    cache->current_interval = cache->eval_interval;
 }
 
 /* Replay the window against a fresh cache of `policy` and return its hit rate (%). */
@@ -49,6 +71,7 @@ static double replay_hit_rate(Cache *source, int policy)
     Cache *simulated = cache_create(policy, source->capacity, 0);   /* empty, no TTL */
     if (simulated == NULL)
         return 0;
+    cache_set_lfu_aging(simulated, source->lfu_aging_interval);    /* same LFU variant */
 
     /* the oldest key sits window_count positions behind window_next */
     int start = (source->window_next - source->window_count + source->window_size)
@@ -75,12 +98,22 @@ static void remember_switch(Cache *cache, int from, int to, double rates[])
     memcpy(record->hit_rates, rates, NUM_POLICIES * sizeof(double));
 }
 
-static void evaluate(Cache *cache)
+static void evaluate(Cache *cache, int early)
 {
     double start = time_now();
     double rates[NUM_POLICIES];
     int current = cache->policy;
     int best = current;                    /* ties keep the current policy */
+    int switched = 0;
+
+    /* Close the current period: its live hit rate becomes the new reference. */
+    cache->since_eval = 0;
+    if (cache->period_requests > 0)
+        cache->reference_rate = 100.0 * cache->period_hits / cache->period_requests;
+    cache->period_hits = 0;
+    cache->period_requests = 0;
+    if (early)
+        cache->early_evaluations++;
 
     for (int p = 0; p < NUM_POLICIES; p++) {
         rates[p] = replay_hit_rate(cache, p);
@@ -99,6 +132,7 @@ static void evaluate(Cache *cache)
         remember_switch(cache, current, best, rates);
         cache_migrate(cache, best);
         cache->switches++;
+        switched = 1;
     } else if (best == current) {
         snprintf(cache->reason, sizeof(cache->reason),
                  "Kept %s: it had the best replay hit rate (%.1f%%) on the last %d requests",
@@ -108,11 +142,32 @@ static void evaluate(Cache *cache)
                  "Kept %s: %s was better by only %.1f pts (threshold %.1f)",
                  cache_policy_name(current), cache_policy_name(best), gain, cache->threshold);
     }
+
+    /* Dynamic schedule: back off while stable, check often again after a change. */
+    if (cache->dynamic) {
+        if (switched || early)
+            cache->current_interval = cache->eval_interval;
+        else if (cache->current_interval < 8 * cache->eval_interval)
+            cache->current_interval *= 2;
+        size_t used = strlen(cache->reason);
+        snprintf(cache->reason + used, sizeof(cache->reason) - used, "%s. Next check in %d requests.",
+                 early ? " (early check: live hit rate dropped)" : "", cache->current_interval);
+    }
     trace_add(cache->tracing ? cache->trace : NULL, "ADAPTIVE: %s", cache->reason);
     cache->eval_seconds += time_now() - start;
 }
 
-/* Called by cache_get() for every request in adaptive mode. */
+/* Dynamic mode only: has the live hit rate fallen clearly below the last period's? */
+static int hit_rate_dropped(Cache *cache)
+{
+    int min_requests = cache->eval_interval / 2 > 0 ? cache->eval_interval / 2 : 1;
+    if (cache->reference_rate < 0 || cache->period_requests < min_requests)
+        return 0;                          /* not enough data to judge */
+    double live_rate = 100.0 * cache->period_hits / cache->period_requests;
+    return live_rate < cache->reference_rate - cache->threshold;
+}
+
+/* Called by cache_get() BEFORE the lookup, for every request in adaptive mode. */
 void adaptive_record_request(Cache *cache, const char *key)
 {
     copy_key(cache->window + cache->window_next * MAX_KEY_LEN, key);
@@ -121,10 +176,17 @@ void adaptive_record_request(Cache *cache, const char *key)
         cache->window_count++;
 
     cache->since_eval++;
-    if (cache->since_eval >= cache->eval_interval) {
-        cache->since_eval = 0;
-        evaluate(cache);
-    }
+    if (cache->since_eval >= cache->current_interval)
+        evaluate(cache, 0);                /* scheduled evaluation */
+    else if (cache->dynamic && hit_rate_dropped(cache))
+        evaluate(cache, 1);                /* early evaluation */
+}
+
+/* Called by cache_get() AFTER the lookup: keeps the live hit rate of this period. */
+void adaptive_record_result(Cache *cache, int hit)
+{
+    cache->period_requests++;
+    cache->period_hits += hit;
 }
 
 /* qsort comparator: lower frequency first, then older last_used first. */

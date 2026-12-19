@@ -15,33 +15,29 @@ from cache_engine import Cache
 
 app = Flask(__name__, static_folder="static")
 
-# ---------------- shared state (single-user demo app) ----------------
-simulator = {"cache": None, "policy": "lru"}
-demo = {"cache": Cache("lru", capacity=50, ttl=10), "policy": "lru", "ttl": 10.0}
+# Every mode the dashboard offers: (label, C policy, LFU aging on?, dynamic adaptive?)
+MODES = {
+    "lru":              ("LRU", "lru", False, False),
+    "lfu":              ("LFU", "lfu", False, False),
+    "lfu_aging":        ("LFU + aging", "lfu", True, False),
+    "second_chance":    ("Second Chance", "second_chance", False, False),
+    "adaptive":         ("Adaptive (fixed)", "adaptive", False, False),
+    "adaptive_dynamic": ("Adaptive (dynamic)", "adaptive", False, True),
+}
 
 
-def new_simulator(policy="lru", capacity=4, window=12, interval=12, threshold=5.0):
-    if simulator["cache"]:
-        simulator["cache"].close()
-    cache = Cache(policy, capacity)
+def make_cache(mode, capacity, ttl=0.0, window=200, interval=200, threshold=5.0, aging=0):
+    """Create a C-backed cache for a dashboard mode name."""
+    label, policy, uses_aging, dynamic = MODES[mode]
+    cache = Cache(policy, capacity, ttl, lfu_aging=aging if uses_aging else 0)
     if policy == "adaptive":
-        cache.configure_adaptive(window, interval, threshold)
-    cache.set_tracing(True)
-    simulator.update(cache=cache, policy=policy)
+        cache.configure_adaptive(window, interval, threshold, dynamic=dynamic)
+    return cache
 
 
-def simulator_state(extra=None):
-    cache = simulator["cache"]
-    state = {
-        "mode": simulator["policy"],
-        "stats": cache.stats(),
-        "entries": cache.snapshot(),
-        "trace": cache.trace(),
-        "reason": cache.adaptive_reason() if simulator["policy"] == "adaptive" else "",
-        "history": cache.switch_history(),
-    }
-    state.update(extra or {})
-    return state
+# ---------------- shared state (single-user demo app) ----------------
+simulator = {"cache": None, "mode": "lru"}
+demo = {"cache": make_cache("lru", 50, ttl=10), "mode": "lru", "ttl": 10.0}
 
 
 def number(data, name, default, low, high, kind=int):
@@ -53,6 +49,21 @@ def number(data, name, default, low, high, kind=int):
     return max(low, min(high, value))
 
 
+def simulator_state(extra=None):
+    cache = simulator["cache"]
+    state = {
+        "mode": simulator["mode"],
+        "mode_label": MODES[simulator["mode"]][0],
+        "stats": cache.stats(),
+        "entries": cache.snapshot(),
+        "trace": cache.trace(),
+        "reason": cache.adaptive_reason() if MODES[simulator["mode"]][1] == "adaptive" else "",
+        "history": cache.switch_history(),
+    }
+    state.update(extra or {})
+    return state
+
+
 @app.route("/")
 def index():
     return send_from_directory("static", "index.html")
@@ -62,12 +73,18 @@ def index():
 @app.post("/api/sim/reset")
 def sim_reset():
     data = request.get_json(silent=True) or {}
-    policy = data.get("policy", "lru")
-    if policy not in ("lru", "lfu", "second_chance", "adaptive"):
+    mode = data.get("policy", "lru")
+    if mode not in MODES:
         return jsonify(error="unknown policy"), 400
-    new_simulator(policy, number(data, "capacity", 4, 1, 16),
-                  number(data, "window", 12, 2, 500), number(data, "interval", 12, 2, 500),
-                  number(data, "threshold", 5.0, 0, 100, float))
+    if simulator["cache"]:
+        simulator["cache"].close()
+    interval = number(data, "interval", 12, 2, 500)
+    cache = make_cache(mode, number(data, "capacity", 4, 1, 16),
+                       window=number(data, "window", 12, 2, 500), interval=interval,
+                       threshold=number(data, "threshold", 5.0, 0, 100, float),
+                       aging=number(data, "aging", 8, 1, 10000))
+    cache.set_tracing(True)
+    simulator.update(cache=cache, mode=mode)
     return jsonify(simulator_state())
 
 
@@ -105,37 +122,41 @@ def benchmark():
             return jsonify(error=str(error)), 400
     return jsonify(run_benchmark(keys, capacity, number(data, "interval", 500, 10, 100000),
                                  number(data, "threshold", 5.0, 0, 100, float),
-                                 number(data, "repeats", 5, 1, 20)))
+                                 number(data, "repeats", 5, 1, 20),
+                                 number(data, "aging", 10 * capacity, 1, 10**7)))
 
 
-def run_benchmark(keys, capacity, interval, threshold, repeats):
-    """Run the same key sequence through every policy; time only the C access loop."""
+def run_benchmark(keys, capacity, interval, threshold, repeats, aging):
+    """Run the same key sequence through every mode; time only the C access loop."""
     results = []
-    for policy in ("lru", "lfu", "second_chance", "adaptive"):
+    for mode, (label, policy, _, _) in MODES.items():
         times = []
         for _ in range(repeats):                      # identical, fresh cache each run
-            cache = Cache(policy, capacity)
-            if policy == "adaptive":
-                cache.configure_adaptive(interval, interval, threshold)
+            cache = make_cache(mode, capacity, window=interval, interval=interval,
+                               threshold=threshold, aging=aging)
             times.append(cache.run_sequence(keys))
             stats = cache.stats()
             history = cache.switch_history()
             cache.close()
         median = statistics.median(times)
+        adaptive = policy == "adaptive"
         results.append({
-            "policy": "Adaptive" if policy == "adaptive" else stats["policy"],
+            "mode": mode, "policy": label,
             "requests": len(keys), "hits": stats["hits"], "misses": stats["misses"],
             "hit_rate": stats["hit_rate"], "evictions": stats["evictions"],
             "time_ms": round(median * 1000, 3),
             "ns_per_request": round(median * 1e9 / len(keys), 1),
             "memory_bytes_estimate": stats["memory_bytes_estimate"],
-            "eval_ms": stats["eval_ms"] if policy == "adaptive" else 0,
-            "switches": stats["switches"], "final_policy": stats["policy"],
-            "history": history if policy == "adaptive" else [],
+            "eval_ms": stats["eval_ms"] if adaptive else 0,
+            "evaluations": stats["evaluations"] if adaptive else 0,
+            "early_evaluations": stats["early_evaluations"] if adaptive else 0,
+            "switches": stats["switches"], "agings": stats["agings"],
+            "final_policy": stats["policy"],
+            "history": history if adaptive else [],
         })
     best = max(results, key=lambda r: r["hit_rate"])
-    return {"results": results, "best": best["policy"], "repeats": repeats,
-            "capacity": capacity, "unique_keys": len(set(keys))}
+    return {"results": results, "best": best["policy"], "repeats": repeats, "capacity": capacity,
+            "unique_keys": len(set(keys)), "aging_interval": aging, "interval": interval}
 
 
 # ---------------- D. API caching demo ----------------
@@ -150,13 +171,13 @@ def slow_product_lookup(key, delay_ms):
 @app.post("/api/demo/config")
 def demo_config():
     data = request.get_json(silent=True) or {}
-    policy = data.get("policy", "lru")
-    if policy not in ("lru", "lfu", "second_chance", "adaptive"):
+    mode = data.get("policy", "lru")
+    if mode not in MODES:
         return jsonify(error="unknown policy"), 400
     ttl = number(data, "ttl", 10.0, 0, 3600, float)
     demo["cache"].close()
-    demo.update(cache=Cache(policy, capacity=50, ttl=ttl), policy=policy, ttl=ttl)
-    return jsonify(policy=policy, ttl=ttl, stats=demo["cache"].stats())
+    demo.update(cache=make_cache(mode, 50, ttl=ttl, aging=500), mode=mode, ttl=ttl)
+    return jsonify(policy=MODES[mode][0], ttl=ttl, stats=demo["cache"].stats())
 
 
 @app.post("/api/demo/fetch")
@@ -182,10 +203,11 @@ def demo_fetch():
         return jsonify(error="key must be 1-63 characters with no spaces"), 400
     latency_ms = (time.perf_counter() - start) * 1000
     return jsonify(key=key, status=status, latency_ms=round(latency_ms, 3), response=json.loads(value),
-                   policy=cache.stats()["policy"], ttl=demo["ttl"], stats=cache.stats())
+                   policy=MODES[demo["mode"]][0], ttl=demo["ttl"], stats=cache.stats())
 
 
-new_simulator()
+simulator["cache"] = make_cache("lru", 4)
+simulator["cache"].set_tracing(True)
 
 if __name__ == "__main__":
     app.run(debug=False, threaded=False)   # single-threaded: the C cache is not thread-safe

@@ -190,6 +190,72 @@ static void test_lfu_frequency_and_ties(void)
     cache_free(cache);
 }
 
+static void test_lfu_aging(void)
+{
+    printf("  LFU frequency aging\n");
+    /* Same requests: A A A B C D (capacity 3).
+       Standard LFU: A has f=3, tie B/C at f=1 -> B evicted.
+       Aging every 4 lookups: before lookup 4 (B), A's 3 is halved to 1, so
+       A, B, C all have f=1 and A (oldest use) is evicted instead. */
+    const char *keys[] = {"A", "A", "A", "B", "C", "D"};
+
+    Cache *standard = cache_create(POLICY_LFU, 3, 0);
+    for (int i = 0; i < 6; i++)
+        cache_access(standard, keys[i]);
+    CHECK(contains(standard, "A") && !contains(standard, "B"), "standard LFU keeps old-popular A");
+    CHECK(stats_of(standard).agings == 0, "standard LFU never ages");
+    cache_free(standard);
+
+    Cache *aged = cache_create(POLICY_LFU, 3, 0);
+    cache_set_lfu_aging(aged, 4);
+    for (int i = 0; i < 6; i++)
+        cache_access(aged, keys[i]);
+    CacheStats s = stats_of(aged);
+    CHECK(s.agings == 1 && s.lfu_aging_interval == 4, "aging ran once after 4 lookups");
+    CHECK(!contains(aged, "A") && contains(aged, "B"), "aged LFU evicts the stale key A");
+    EntryInfo info;
+    find_entry(aged, "B", &info);
+    CHECK(info.frequency == 1, "frequency never drops below 1");
+
+    cache_reset(aged);                       /* setting survives a reset */
+    CHECK(stats_of(aged).lfu_aging_interval == 4 && ((LFUCache *)aged->instance)->aging_interval == 4,
+          "aging setting kept after reset");
+    cache_free(aged);
+}
+
+static void test_dynamic_adaptive(void)
+{
+    printf("  dynamic adaptive evaluation interval\n");
+    /* Stable workload: the same key 200 times, base interval 10. */
+    Cache *fixed = cache_create(POLICY_ADAPTIVE, 2, 0);
+    cache_configure_adaptive(fixed, 10, 10, 5.0);
+    Cache *dynamic = cache_create(POLICY_ADAPTIVE, 2, 0);
+    cache_configure_adaptive(dynamic, 10, 10, 5.0);
+    cache_set_adaptive_dynamic(dynamic, 1);
+    for (int i = 0; i < 200; i++) {
+        cache_access(fixed, "SAME");
+        cache_access(dynamic, "SAME");
+    }
+    /* dynamic gaps: 10, 20, 40, 80 (capped at 8x) -> evaluations at 10, 30, 70, 150 */
+    CHECK(stats_of(fixed).evaluations == 20, "fixed mode evaluates every 10 requests");
+    CHECK(stats_of(dynamic).evaluations == 4, "dynamic mode backs off while stable");
+    CHECK(stats_of(dynamic).current_interval == 80, "interval capped at 8x the base");
+    CHECK(stats_of(fixed).hits == stats_of(dynamic).hits, "same hits on a stable workload");
+    cache_free(fixed);
+
+    /* Hit rate collapse: 100% hits, then unique keys -> early evaluation. */
+    char key[16];
+    for (int i = 0; i < 20; i++) {
+        sprintf(key, "U%d", i);
+        cache_access(dynamic, key);
+    }
+    CacheStats s = stats_of(dynamic);
+    CHECK(s.early_evaluations >= 1, "hit-rate drop triggers an early evaluation");
+    CHECK(s.current_interval < 80, "interval shrank again after the drop");
+    printf("    reason: %s\n", cache_adaptive_reason(dynamic));
+    cache_free(dynamic);
+}
+
 static void test_second_chance(void)
 {
     printf("  Second Chance reference bits, wraparound, all bits set\n");
@@ -389,12 +455,18 @@ int main(void)
     test_overflow_and_duplicates();
     test_lru_movement();
     test_lfu_frequency_and_ties();
+    test_lfu_aging();
     test_second_chance();
     test_ttl();
     test_adaptive_switch();
+    test_dynamic_adaptive();
     test_migration();
     test_invalid_inputs();
     test_memory_and_consistency();
     printf("\n%d checks, %d failed\n", checks_run, checks_failed);
+#ifdef MEMCHECK
+    if (mc_report() != 0)            /* every cache was freed, so nothing may remain */
+        return 1;
+#endif
     return checks_failed == 0 ? 0 : 1;
 }

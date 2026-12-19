@@ -36,7 +36,10 @@ class CacheStats(ctypes.Structure):      # mirrors CacheStats in core/cache.h
                 ("size", ctypes.c_int), ("capacity", ctypes.c_int), ("policy", ctypes.c_int),
                 ("adaptive", ctypes.c_int), ("hand", ctypes.c_int), ("switches", ctypes.c_int),
                 ("evaluations", ctypes.c_int), ("eval_seconds", ctypes.c_double),
-                ("memory_bytes", ctypes.c_longlong), ("last_rates", ctypes.c_double * 3)]
+                ("memory_bytes", ctypes.c_longlong), ("last_rates", ctypes.c_double * 3),
+                ("dynamic", ctypes.c_int), ("current_interval", ctypes.c_int),
+                ("early_evaluations", ctypes.c_int), ("lfu_aging_interval", ctypes.c_int),
+                ("agings", ctypes.c_int)]
 
 
 class SwitchRecord(ctypes.Structure):    # mirrors SwitchRecord in core/cache.h
@@ -67,6 +70,8 @@ def _load_library():
         "cache_set_ttl": (None, [P, D]),
         "cache_run_sequence": (D, [P, S]),
         "cache_configure_adaptive": (I, [P, I, I, D]),
+        "cache_set_adaptive_dynamic": (None, [P, I]),
+        "cache_set_lfu_aging": (None, [P, I]),
         "cache_adaptive_reason": (S, [P]),
         "cache_switch_history": (I, [P, ctypes.POINTER(SwitchRecord), I]),
     }
@@ -83,12 +88,16 @@ _lib = _load_library()
 class Cache:
     """A cache backed by the C engine. policy: 'lru', 'lfu', 'second_chance' or 'adaptive'."""
 
-    def __init__(self, policy="lru", capacity=100, ttl=0.0):
+    def __init__(self, policy="lru", capacity=100, ttl=0.0, lfu_aging=0):
+        """lfu_aging: 0 = standard LFU, N = halve LFU frequencies every N lookups
+        (also used by the LFU inside adaptive mode)."""
         if policy not in POLICIES:
             raise ValueError(f"policy must be one of {list(POLICIES)}")
         self._handle = _lib.cache_create(POLICIES[policy], int(capacity), float(ttl))
         if not self._handle:
             raise ValueError("invalid capacity/ttl (capacity >= 1, ttl >= 0)")
+        if lfu_aging:
+            _lib.cache_set_lfu_aging(self._handle, int(lfu_aging))
         self.capacity = int(capacity)
         self._buffer = ctypes.create_string_buffer(VALUE_BUFFER)
 
@@ -126,9 +135,13 @@ class Cache:
     def set_tracing(self, on):
         _lib.cache_set_tracing(self._handle, 1 if on else 0)
 
-    def configure_adaptive(self, window_size=200, interval=200, threshold=5.0):
-        return _lib.cache_configure_adaptive(self._handle, int(window_size), int(interval),
-                                             float(threshold)) == 1
+    def configure_adaptive(self, window_size=200, interval=200, threshold=5.0, dynamic=False):
+        """dynamic=False: original fixed interval. dynamic=True: interval grows while
+        stable and an early evaluation runs when the live hit rate drops."""
+        ok = _lib.cache_configure_adaptive(self._handle, int(window_size), int(interval),
+                                           float(threshold)) == 1
+        _lib.cache_set_adaptive_dynamic(self._handle, 1 if dynamic else 0)
+        return ok
 
     def run_sequence(self, keys):
         """Access every key in order inside C. Returns elapsed seconds (C loop only)."""
@@ -148,6 +161,9 @@ class Cache:
             "eval_ms": round(s.eval_seconds * 1000, 3),
             "memory_bytes_estimate": s.memory_bytes,
             "last_rates": {POLICY_NAMES[i]: round(s.last_rates[i], 2) for i in range(3)},
+            "dynamic": bool(s.dynamic), "current_interval": s.current_interval,
+            "early_evaluations": s.early_evaluations,
+            "lfu_aging_interval": s.lfu_aging_interval, "agings": s.agings,
         }
 
     def snapshot(self):

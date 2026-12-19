@@ -47,7 +47,11 @@ void *policy_create(Cache *cache, int policy)
     void *instance = NULL;
     switch (policy) {
     case POLICY_LRU: instance = lru_create(cache->capacity); break;
-    case POLICY_LFU: instance = lfu_create(cache->capacity); break;
+    case POLICY_LFU:
+        instance = lfu_create(cache->capacity);
+        if (instance != NULL)
+            ((LFUCache *)instance)->aging_interval = cache->lfu_aging_interval;
+        break;
     default:         instance = sc_create(cache->capacity);  break;
     }
     if (instance != NULL) {
@@ -152,6 +156,8 @@ int cache_get(Cache *cache, const char *key, char *value_out, int out_size)
         if (result == RESULT_EXPIRED)
             cache->expirations++;              /* tracked separately from evictions */
     }
+    if (cache->adaptive)
+        adaptive_record_result(cache, result == RESULT_HIT);   /* live hit rate */
     return result;
 }
 
@@ -236,6 +242,10 @@ void cache_get_stats(Cache *cache, CacheStats *out)
     out->evaluations = cache->evaluations;
     out->eval_seconds = cache->eval_seconds;
     memcpy(out->last_rates, cache->last_rates, sizeof(out->last_rates));
+    out->dynamic = cache->dynamic;
+    out->current_interval = cache->current_interval;
+    out->early_evaluations = cache->early_evaluations;
+    out->lfu_aging_interval = cache->lfu_aging_interval;
 
     switch (cache->policy) {
     case POLICY_LRU:
@@ -244,6 +254,7 @@ void cache_get_stats(Cache *cache, CacheStats *out)
         break;
     case POLICY_LFU:
         out->size = ((LFUCache *)cache->instance)->size;
+        out->agings = ((LFUCache *)cache->instance)->agings;
         out->memory_bytes = lfu_memory_bytes(cache->instance);
         break;
     default:
@@ -288,6 +299,18 @@ void cache_set_ttl(Cache *cache, double ttl_seconds)
 {
     if (cache != NULL && ttl_seconds >= 0)
         cache->ttl_seconds = ttl_seconds;
+}
+
+/* Turn optional LFU aging on (N = halve frequencies every N lookups) or off (0).
+ * Stored in the Cache so LFU structures created later (reset, migration,
+ * adaptive replays) use the same setting. */
+void cache_set_lfu_aging(Cache *cache, int aging_interval)
+{
+    if (cache == NULL || aging_interval < 0)
+        return;
+    cache->lfu_aging_interval = aging_interval;
+    if (cache->policy == POLICY_LFU)
+        ((LFUCache *)cache->instance)->aging_interval = aging_interval;
 }
 
 /* Tests use a fake clock so TTL behaviour is predictable. Pass -1 for real time. */

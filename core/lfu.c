@@ -10,6 +10,11 @@
  *    ties are broken by the smallest last_used (least recently used).
  *    In the example above B and C both have f=1, B was used earlier -> evict B.
  *  We deliberately use a simple linear scan instead of O(1) frequency buckets.
+ *
+ *  Optional aging: standard LFU never forgets. A key used 1000 times last
+ *  hour keeps its high count and blocks newer hot keys ("cache pollution").
+ *  With aging_interval = N, every N lookups all counts are halved (minimum 1),
+ *  so old popularity fades away while the relative order is mostly kept.
  */
 #include <stdlib.h>
 #include <string.h>
@@ -52,6 +57,29 @@ static int count_with_frequency(LFUCache *cache, long long frequency)
     return count;
 }
 
+/* Called on every lookup. When aging is on, halve all frequencies every N lookups. O(capacity). */
+static void maybe_age(LFUCache *cache)
+{
+    if (cache->aging_interval <= 0)
+        return;                                     /* standard LFU: no aging */
+    cache->lookups_since_aging++;
+    if (cache->lookups_since_aging < cache->aging_interval)
+        return;
+
+    cache->lookups_since_aging = 0;
+    cache->agings++;
+    for (int i = 0; i < cache->capacity; i++) {
+        LFUEntry *entry = &cache->entries[i];
+        if (entry->in_use) {
+            entry->frequency = entry->frequency / 2;
+            if (entry->frequency < 1)
+                entry->frequency = 1;               /* never below 1 */
+        }
+    }
+    trace_add(cache->trace, "AGING: all frequencies halved (minimum 1) after %d lookups",
+              cache->aging_interval);
+}
+
 LFUCache *lfu_create(int capacity)
 {
     LFUCache *cache = calloc(1, sizeof(LFUCache));
@@ -71,6 +99,7 @@ LFUCache *lfu_create(int capacity)
 
 int lfu_get(LFUCache *cache, const char *key, double now, const char **value_out)
 {
+    maybe_age(cache);
     LFUEntry *entry = ht_get(cache->table, key);
     if (entry == NULL) {
         trace_add(cache->trace, "MISS: '%s' not found in the hash table", key);
@@ -111,6 +140,10 @@ int lfu_put(LFUCache *cache, const char *key, const char *value, double expire_a
     int evicted = 0;
     if (cache->size == cache->capacity) {
         entry = find_victim(cache);
+        if (entry == NULL) {                /* only if capacity were 0; never in valid use */
+            free(value_copy);
+            return -1;
+        }
         int ties = count_with_frequency(cache, entry->frequency);
         if (ties > 1)
             trace_add(cache->trace, "TIE: %d entries have the lowest frequency %lld; "
@@ -128,7 +161,7 @@ int lfu_put(LFUCache *cache, const char *key, const char *value, double expire_a
         }
     }
 
-    if (!ht_put(cache->table, key, entry)) {
+    if (entry == NULL || !ht_put(cache->table, key, entry)) {   /* no free slot / no memory */
         free(value_copy);
         return -1;
     }
@@ -162,6 +195,8 @@ void lfu_clear(LFUCache *cache)
     ht_clear(cache->table);
     cache->size = 0;
     cache->tick = 0;
+    cache->lookups_since_aging = 0;
+    cache->agings = 0;
 }
 
 void lfu_free(LFUCache *cache)

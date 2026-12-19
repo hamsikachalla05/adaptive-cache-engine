@@ -21,6 +21,9 @@ typedef struct {
     int size;
     LFUEntry *entries;         /* fixed array of `capacity` slots */
     long long tick;            /* logical clock, +1 on every access */
+    int aging_interval;        /* 0 = standard LFU; N = halve all frequencies every N lookups */
+    int lookups_since_aging;
+    int agings;                /* how many times aging has run */
     HashTable *table;          /* key -> LFUEntry* */
     char *trace;
 } LFUCache;

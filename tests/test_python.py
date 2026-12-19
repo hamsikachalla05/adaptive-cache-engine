@@ -69,6 +69,26 @@ class WrapperTests(unittest.TestCase):
         self.assertEqual(s["evaluations"], 20)
         self.assertEqual(len(cache.switch_history()), s["switches"])
 
+    def test_lfu_aging_via_wrapper(self):
+        keys = "A A A B C D".split()                # same sequence as the C test
+        standard, aged = Cache("lfu", 3), Cache("lfu", 3, lfu_aging=4)
+        standard.run_sequence(keys)
+        aged.run_sequence(keys)
+        self.assertIn("A", [e["key"] for e in standard.snapshot()])
+        self.assertNotIn("A", [e["key"] for e in aged.snapshot()])
+        self.assertEqual(aged.stats()["agings"], 1)
+
+    def test_dynamic_adaptive_fewer_evaluations_when_stable(self):
+        keys = ["SAME"] * 2000
+        fixed, dynamic = Cache("adaptive", 4), Cache("adaptive", 4)
+        fixed.configure_adaptive(50, 50, 5.0)
+        dynamic.configure_adaptive(50, 50, 5.0, dynamic=True)
+        fixed.run_sequence(keys)
+        dynamic.run_sequence(keys)
+        self.assertEqual(fixed.stats()["evaluations"], 40)
+        self.assertLess(dynamic.stats()["evaluations"], 10)
+        self.assertTrue(dynamic.stats()["dynamic"])
+
     def test_workloads_deterministic(self):
         self.assertEqual(workloads.generate("mixed", 100, 20, 7), workloads.generate("mixed", 100, 20, 7))
 
@@ -94,7 +114,8 @@ class FlaskTests(unittest.TestCase):
         data = self.client.post("/api/benchmark", json={"workload": "frequency", "capacity": 20,
                                                         "requests": 3000, "unique": 200,
                                                         "repeats": 2}).get_json()
-        self.assertEqual([r["policy"] for r in data["results"]], ["LRU", "LFU", "Second Chance", "Adaptive"])
+        self.assertEqual([r["policy"] for r in data["results"]],
+                         ["LRU", "LFU", "LFU + aging", "Second Chance", "Adaptive (fixed)", "Adaptive (dynamic)"])
         self.assertTrue(all(r["requests"] == 3000 for r in data["results"]))
         custom = self.client.post("/api/benchmark", json={"workload": "custom", "capacity": 2,
                                                           "custom": "A B A C A B", "repeats": 1}).get_json()
