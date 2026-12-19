@@ -14,7 +14,7 @@
 | Guide | [Guide Name], [Designation] |
 | Department | [Department of Computer Science and Engineering (AI & ML)] |
 | Institution | [College Name], [City] |
-| Academic year | [2026–2027] |
+| Academic year | [2026â€“2027] |
 
 <!-- pagebreak -->
 
@@ -41,8 +41,8 @@ inputs for every policy:
 * LRU reached 97.0% hits on a recency-heavy workload, where standard LFU managed only 11.8%.
 * LFU led on frequency-heavy (62.5%) and mixed (43.3%) workloads.
 * LFU aging raised LFU's recency hit rate to 77.2%, but cost 3.7 points on the mixed workload.
-* The dynamic schedule reduced adaptive evaluations by 66–86% and adaptive execution time by
-  1.8–2.9×, at a cost of up to 3.7 hit-rate points on shifting workloads.
+* The dynamic schedule reduced adaptive evaluations by 66â€“86% and adaptive execution time by
+  1.8â€“2.9Ã—, at a cost of up to 3.7 hit-rate points on shifting workloads.
 
 All 122 C test checks and 14 Python tests pass. A static analyzer and a custom allocation checker
 reported no memory errors after one defensive fix.
@@ -170,13 +170,13 @@ underlying data structures.
 | Flask | 3.1.3 | HTTP backend |
 | Chart.js (CDN) | 4.4.1 | dashboard charts |
 | matplotlib | 3.11.2 | report charts and diagrams |
-| python-docx, Microsoft Word | — | report generation (DOCX, PDF) |
-| Microsoft Edge (headless) | — | dashboard screenshots |
+| python-docx, Microsoft Word | â€” | report generation (DOCX, PDF) |
+| Microsoft Edge (headless) | â€” | dashboard screenshots |
 | Linux alternative | gcc, Python 3 | `build.sh`, `check_memory.sh` (adds ASan/Valgrind) |
 
 ## 9. System Architecture
 
-![Figure 1: System architecture](figures/architecture.png)
+![Figure 1: System architecture](../docs/figures/architecture.png)
 
 The system has four layers:
 
@@ -198,7 +198,7 @@ The system has four layers:
 
 | Data structure | Where | Why |
 |---|---|---|
-| Hash table with separate chaining (djb2 hash, 2 × capacity buckets) | `hashtable.c`, all policies | O(1) average key → node lookup |
+| Hash table with separate chaining (djb2 hash, 2 Ã— capacity buckets) | `hashtable.c`, all policies | O(1) average key â†’ node lookup |
 | Doubly linked list with sentinel head/tail | `lru.c` | O(1) unlink and move-to-front; order = recency |
 | Array of entries with counters | `lfu.c` | frequency and last-use time per entry; simple scan for victim |
 | Circular array with reference bits and a hand index | `second_chance.c` | Clock sweep with `hand = (hand + 1) % capacity` |
@@ -213,13 +213,13 @@ The system has four layers:
 
 Value strings are allocated separately with `malloc`, sized to the value.
 
-![Figure 2: LRU = hash table + doubly linked list (state after A B C D A E, capacity 4)](figures/lru_structure.png)
+![Figure 2: LRU = hash table + doubly linked list (state after A B C D A E, capacity 4)](../docs/figures/lru_structure.png)
 
 ## 11. Algorithm Design and Pseudocode
 
 ### 11.1 Common request path
 
-![Figure 3: Request flow for one access](figures/request_flow.png)
+![Figure 3: Request flow for one access](../docs/figures/request_flow.png)
 
 ```
 ACCESS(key):
@@ -276,7 +276,7 @@ the C tests.
 
 ### 11.4 Second Chance (Clock)
 
-![Figure 4: Second Chance: circular array, reference bits and clock hand](figures/clock.png)
+![Figure 4: Second Chance: circular array, reference bits and clock hand](../docs/figures/clock.png)
 
 ```
 GET(key):  if found and not expired: slot.ref = 1; return HIT
@@ -291,7 +291,7 @@ PUT(key, value):                          # new key
 ```
 
 **Dry run** (capacity 3): `A B C D B E`.
-* A, B and C fill slots 0–2 with ref = 1.
+* A, B and C fill slots 0â€“2 with ref = 1.
 * D finds every bit set. The hand clears all three, wraps to slot 0 and evicts A; D goes into slot 0
   and the hand moves to 1.
 * B hits and its ref is set back to 1.
@@ -309,7 +309,7 @@ The loop always ends within capacity + 1 steps.
 | eviction | O(1) | O(capacity) scan | O(capacity) scan | O(capacity) worst case (one lap) |
 | space | O(capacity): 2 pointers/entry | O(capacity): 2 counters/entry | same + 2 ints | O(capacity): 1 int/entry |
 
-* **Hash table:** O(1) average with a load factor ≤ 0.5, O(n) worst case. The worst case is forced in
+* **Hash table:** O(1) average with a load factor â‰¤ 0.5, O(n) worst case. The worst case is forced in
   a test that uses 1 bucket.
 * **Adaptive evaluation:** O(W) per evaluation (three replays of a window of W keys, each access O(1)
   to O(capacity)), plus O(capacity log capacity) for an LFU migration sort.
@@ -320,18 +320,18 @@ The loop always ends within capacity + 1 steps.
 
 ## 13. Adaptive Policy Selection Methodology
 
-![Figure 5: Adaptive engine with the optional dynamic schedule](figures/adaptive_flow.png)
+![Figure 5: Adaptive engine with the optional dynamic schedule](../docs/figures/adaptive_flow.png)
 
 1. **Window.** Every request key is written into a ring buffer of the last *W* keys.
 2. **Evaluation.** The window is replayed, in order, into three newly created empty caches (LRU, LFU,
    Second Chance) with the same capacity and no TTL. All three therefore see identical sequences
    and identical starting conditions. Each replay yields a hit rate.
 3. **Rule.** Let *best* be the policy with the highest replay hit rate. The engine switches only if
-   `rate(best) − rate(current) > threshold` (default 5 percentage points). Ties and small gains keep
+   `rate(best) âˆ’ rate(current) > threshold` (default 5 percentage points). Ties and small gains keep
    the current policy, which prevents oscillation. The decision and its reason are stored and shown
    on the dashboard.
 4. **Migration.** The current entries are taken from a snapshot and ordered *least valuable first*:
-   * from LRU: tail → head;
+   * from LRU: tail â†’ head;
    * from LFU: ascending (frequency, last_used);
    * from Second Chance: circular order starting at the hand.
 
@@ -341,7 +341,7 @@ The loop always ends within capacity + 1 steps.
    only after all values have been copied.
 5. **Dynamic schedule (optional).**
    * **Interval grows while stable.** After an evaluation that keeps the policy, the next interval
-     doubles, up to 8 × base. Repeated "keep" decisions suggest a stable workload, so checking soon
+     doubles, up to 8 Ã— base. Repeated "keep" decisions suggest a stable workload, so checking soon
      would very likely give the same answer.
    * **Interval resets after a change.** After a switch, the interval returns to the base so the new
      choice is confirmed quickly.
@@ -368,7 +368,7 @@ The mechanism is deterministic and rule-based. It involves no learning or traini
   Switch records store the live hit count, from which the backend builds the Gantt-style policy
   timeline.
 * **Python wrapper.** About 200 lines. A `Cache` class with `get`, `put`, `delete`, `access`, `stats`,
-  `snapshot`, `trace`, `configure_adaptive(dynamic=…)` and the `lfu_aging` option.
+  `snapshot`, `trace`, `configure_adaptive(dynamic=â€¦)` and the `lfu_aging` option.
 * **Backend.** Flask endpoints:
   * `/api/sim/*`: step-by-step simulator with tracing enabled;
   * `/api/benchmark`: identical sequence for six modes; only the C loop is timed, median of
@@ -382,7 +382,7 @@ The mechanism is deterministic and rule-based. It involves no learning or traini
 
 ## 15. Flowcharts and Architecture Diagrams
 
-Figures 1–5 above show:
+Figures 1â€“5 above show:
 * the architecture (Figure 1);
 * the LRU structure (Figure 2);
 * the request flow (Figure 3);
@@ -400,18 +400,18 @@ They are generated by `report/diagrams.py`, so they can be regenerated after cod
 |---|---|
 | Hash collisions | 1-bucket table: get through the chain; remove the head, middle and tail; overwrite |
 | Empty cache / capacity one | misses on empty; capacity 1 evicts correctly (all policies) |
-| Repeated requests, overflow, duplicates | 1 miss + 4 hits; 5 keys into 3 → 2 evictions; update is not an eviction |
+| Repeated requests, overflow, duplicates | 1 miss + 4 hits; 5 keys into 3 â†’ 2 evictions; update is not an eviction |
 | LRU node movement | exact list order after each step; prev links consistent with next links |
 | LFU frequency and ties | counts increment; tie broken by least recent use |
 | LFU aging | aging evicts the stale key; minimum 1; setting survives reset |
 | Second Chance | new ref = 1; hit sets ref; all-bits-set sweep; wraparound of the hand |
 | Next-victim prediction | 3,000 random requests per policy: predicted victim = actual eviction |
 | TTL | hit before expiry, EXPIRED at expiry, counted separately; TTL 0 never expires |
-| Adaptive switching | LRU → LFU on a hot-key-plus-scan pattern; equal results keep the policy |
-| Dynamic schedule | stable: 4 evaluations instead of 20, interval capped at 8×; hit-rate drop → early evaluation |
+| Adaptive switching | LRU â†’ LFU on a hot-key-plus-scan pattern; equal results keep the policy |
+| Dynamic schedule | stable: 4 evaluations instead of 20, interval capped at 8Ã—; hit-rate drop â†’ early evaluation |
 | Migration | values and expiry preserved; LRU order respected; expired entries dropped |
 | Invalid inputs | capacity 0, unknown policy, negative TTL, NULL/empty/long/space keys, NULL value |
-| Memory and consistency | 20,000 random operations: hash count = size ≤ capacity; 2,000 create/free rounds |
+| Memory and consistency | 20,000 random operations: hash count = size â‰¤ capacity; 2,000 create/free rounds |
 
 **Python and Flask tests** (`tests/test_python.py`): **14 tests, all passing**. They cover wrapper
 get/put/delete, eviction order, values containing quotes, real-clock TTL, invalid input, adaptive
@@ -447,7 +447,7 @@ headless Edge against the running backend. The screenshots in Section 18 are tho
 | uniform | all keys equally likely |
 | sequential | loop over all 500 keys |
 | mixed | 70% Zipf keys + 30% one-time scan keys |
-| changing | frequency phase → mixed phase → recency phase |
+| changing | frequency phase â†’ mixed phase â†’ recency phase |
 
 **Hit rate (%)**
 
@@ -486,21 +486,21 @@ headless Edge against the running backend. The screenshots in Section 18 are tho
 
 **Original vs optimized.**
 
-| Workload | LFU → LFU + aging (hit %) | Adaptive fixed → dynamic (hit %) | Evaluations fixed → dynamic | Eval ms fixed → dynamic |
+| Workload | LFU â†’ LFU + aging (hit %) | Adaptive fixed â†’ dynamic (hit %) | Evaluations fixed â†’ dynamic | Eval ms fixed â†’ dynamic |
 |---|---|---|---|---|
-| recency | 11.81 → 77.19 (**+65.38**) | 97.00 → 97.00 (0.00) | 100 → 14 | 18.9 → 3.2 |
-| frequency | 62.45 → 61.96 (−0.49) | 57.47 → 56.82 (−0.65) | 100 → 27 | 51.3 → 14.2 |
-| uniform | 9.97 → 10.05 (+0.08) | 10.13 → 10.13 (0.00) | 100 → 14 | 78.2 → 11.0 |
-| sequential | 0.00 → 0.00 | 0.00 → 0.00 | 100 → 14 | 72.7 → 9.6 |
-| mixed | 43.34 → 39.64 (**−3.70**) | 40.53 → 36.86 (**−3.67**) | 100 → 23 | 66.6 → 15.1 |
-| changing | 39.36 → 50.99 (**+11.63**) | 59.10 → 56.01 (**−3.09**) | 100 → 34 | 47.4 → 17.3 |
+| recency | 11.81 â†’ 77.19 (**+65.38**) | 97.00 â†’ 97.00 (0.00) | 100 â†’ 14 | 18.9 â†’ 3.2 |
+| frequency | 62.45 â†’ 61.96 (âˆ’0.49) | 57.47 â†’ 56.82 (âˆ’0.65) | 100 â†’ 27 | 51.3 â†’ 14.2 |
+| uniform | 9.97 â†’ 10.05 (+0.08) | 10.13 â†’ 10.13 (0.00) | 100 â†’ 14 | 78.2 â†’ 11.0 |
+| sequential | 0.00 â†’ 0.00 | 0.00 â†’ 0.00 | 100 â†’ 14 | 72.7 â†’ 9.6 |
+| mixed | 43.34 â†’ 39.64 (**âˆ’3.70**) | 40.53 â†’ 36.86 (**âˆ’3.67**) | 100 â†’ 23 | 66.6 â†’ 15.1 |
+| changing | 39.36 â†’ 50.99 (**+11.63**) | 59.10 â†’ 56.01 (**âˆ’3.09**) | 100 â†’ 34 | 47.4 â†’ 17.3 |
 
 ![Figure 8: Adaptive evaluation overhead, fixed vs dynamic schedule](../docs/charts/eval_overhead.png)
 
 * **Dynamic schedule.**
-  * Evaluations fell by 66–86% and evaluation time by 63–87%. Adaptive execution time fell 1.8–2.9×
+  * Evaluations fell by 66â€“86% and evaluation time by 63â€“87%. Adaptive execution time fell 1.8â€“2.9Ã—
     on every workload.
-  * Hit rate was unchanged on stable workloads but lower on mixed (−3.67) and changing (−3.09). A
+  * Hit rate was unchanged on stable workloads but lower on mixed (âˆ’3.67) and changing (âˆ’3.09). A
     gradual change does not always drop the live hit rate by more than 5 points, so it is detected
     only at the next, longer, scheduled check.
   * On one seed of the changing workload the dynamic mode was better (61.25% vs 58.00%), because it
@@ -510,19 +510,19 @@ headless Edge against the running backend. The screenshots in Section 18 are tho
   * It removes LFU's pathological failure on shifting popularity, but slightly hurts stable
     workloads at an interval of 500.
   * The sensitivity sweep (Figure 9) shows a clear trade-off. Short intervals help shifting
-    workloads; long intervals (1000–2500) even beat standard LFU on frequency (64.8% vs 62.2%) and
+    workloads; long intervals (1000â€“2500) even beat standard LFU on frequency (64.8% vs 62.2%) and
     mixed (44.5% vs 43.7%) for seed 42.
 
 ![Figure 9: LFU aging interval sensitivity (seed 42)](../docs/charts/aging_sensitivity.png)
 
 * **Adaptive vs best single policy.** On average neither adaptive mode beat the best fixed policy
   for a given workload. Their value is reaching close to it without knowing the workload in advance,
-  at about 2× (dynamic) to 4× (fixed) the C time of a single policy. On the changing workload with
+  at about 2Ã— (dynamic) to 4Ã— (fixed) the C time of a single policy. On the changing workload with
   base interval 1000 (seed 42), adaptive (fixed) reached 64.9%, above LRU's 59.4%. That is a single
   case, not a general result.
 
 **API caching demonstration** (artificial 250 ms backend delay, LRU, TTL 0.5 s; one recorded run).
-* Cache hits took 0.12–0.20 ms server-side, while misses and uncached calls took about 250 ms.
+* Cache hits took 0.12â€“0.20 ms server-side, while misses and uncached calls took about 250 ms.
 * An entry requested after its TTL had passed showed as EXPIRED and paid the full delay again.
 * These latencies measure the Flask handler with a *simulated* delay. They are not real external-API
   latencies, and they are separate from the C execution times above.
@@ -592,7 +592,7 @@ knowledge of the workload, at a measurable cost.
 
 The two optimizations illustrate engineering trade-offs:
 * LFU aging fixes LFU's worst case but slightly hurts its best case.
-* The dynamic evaluation schedule makes adaptivity 2–3× cheaper, but reacts more slowly to gradual change.
+* The dynamic evaluation schedule makes adaptivity 2â€“3Ã— cheaper, but reacts more slowly to gradual change.
 
 Keeping each optimization optional, and reporting its measured effect honestly, was as important as
 implementing it.
@@ -600,9 +600,9 @@ implementing it.
 ## 23. References
 
 [1] L. A. Belady, "A study of replacement algorithms for a virtual-storage computer," *IBM Systems
-Journal*, vol. 5, no. 2, pp. 78–101, 1966.
+Journal*, vol. 5, no. 2, pp. 78â€“101, 1966.
 
-[2] F. J. Corbató, "A Paging Experiment with the Multics System," MIT Project MAC Report MAC-M-384, 1968.
+[2] F. J. CorbatÃ³, "A Paging Experiment with the Multics System," MIT Project MAC Report MAC-M-384, 1968.
 
 [3] A. Silberschatz, P. B. Galvin and G. Gagne, *Operating System Concepts*, 10th ed., Wiley, 2018.
 
