@@ -62,16 +62,43 @@
 45. **Practical uses?** API response caching (see the example app), DB buffer pools, OS page replacement, CDN/DNS caches.
 46. **Limitations?** LFU has no aging, eviction scans are O(n), expiry is lazy, keys are limited to 63 characters, and there is no thread safety.
 
+## Optimizations added after the first version
+47. **What problem does LFU aging solve?** Cache pollution: old high counts keep stale keys cached forever. Halving all counts every N lookups lets them fade (recency workload: 11.8% → 77.2%).
+48. **Why halve instead of resetting to 1?** Halving keeps the relative order of popular keys but shrinks old leads geometrically. Resetting would throw away all frequency information and make LFU behave like FIFO with LRU tie-breaks.
+49. **Why a minimum of 1?** A cached key has been used at least once, and count 0 would make freshly aged keys look unused.
+50. **Does aging always help?** No. It cost 3.7 points on the mixed workload and 0.5 on frequency. The best interval depends on how fast popularity changes; at 1000–2500, LFU beat standard LFU even on stable workloads.
+51. **Cost of aging?** An O(capacity) loop every N lookups, so O(capacity/N) amortised. No extra memory per entry.
+52. **What does the dynamic adaptive mode change?** Only *when* evaluations run, not how. The interval doubles every time the policy is kept (up to 8× the base) and resets to the base after a switch or an early check.
+53. **Why does the interval grow when the policy stays the same?** Repeated "keep" decisions suggest a stable workload, so checking soon would very likely give the same answer. Doubling turns a long stable stretch's evaluation count from linear to logarithmic.
+54. **Why does it shrink after a switch?** The workload just changed, so the new choice should be confirmed quickly in case the change continues or the switch was wrong.
+55. **What triggers an early evaluation?** The live hit rate since the last evaluation falls more than `threshold` points below the previous period's rate, after at least half an interval of requests.
+56. **Why compare with the previous period and not a fixed target?** Workloads have very different natural hit rates (10% uniform, 97% recency). A relative drop detects *change* in any of them.
+57. **Measured result?** 66–86% fewer evaluations and 1.8–2.9× less adaptive C time. But hit rate was 0.65–3.7 points lower on shifting workloads, because gradual shifts are detected later. It is a trade-off, not a free improvement.
+58. **How did you check memory without AddressSanitizer?** With `gcc -fanalyzer` (static path analysis) plus my own malloc/free wrapper in the test build, which counts allocations, detects double or invalid frees and checks guard bytes. Result: 166,276 allocations and frees, 0 leaks, 0 errors.
+59. **Did the analyzer find anything?** One possible NULL dereference in `lfu_put` if no slot were found. It is unreachable while the size counter is correct, but now guarded.
+60. **How does the dashboard know the next victim without re-implementing the policy?** C sets `next_victim` in each snapshot (LRU tail, LFU `find_victim`, clock's first ref-0 slot from the hand). A test confirms the prediction matches the actual eviction on 3,000 random requests per policy.
+61. **Where does the Gantt timeline come from?** C records each switch's request number, replay rates and hit count. The backend turns these into segments: policy, request range, live hit rate and reason.
+
 ## Five-minute demo script
 1. **(30 s)** Problem: a full cache must choose what to evict, and the best policy depends on the access pattern. Show the architecture diagram in the README.
 2. **(90 s) Simulator:**
-   * LRU, capacity 3, play `A B C A D`: A moves to the head, B is evicted from the tail.
-   * Switch to Second Chance and step `A B C D B E`: point at the reference bits, the clock hand sweep and the second chance B gets.
-   * Read the C trace lines aloud.
-3. **(60 s)** Adaptive, capacity 2, window/interval 12. Paste `H H X1 X2 H X3 X4 H X5 X6 H X7` and play. After the 12th request it switches LRU → LFU. Show the replay hit rates and the reason.
+   * LRU, capacity 3, play `A B C A D`: A slides to the head, the dashed amber node is the next victim, and B appears as an "EVICTED" ghost.
+   * Switch to Second Chance and step `A B C D B E`: the hand sweeps, ref-bit dots turn grey, and B survives with a second chance.
+   * Point at the colour legend and the C trace lines.
+3. **(60 s)** Choose Adaptive (dynamic), capacity 2, window/interval 12, and play the sequence `H H X1 X2 H X3 X4 H X5 X6 H X7`.
+   * At request 12 it switches LRU → LFU.
+   * Show the replay hit-rate bars, the reason, and the Gantt timeline (hover a segment for range, hit rate and reason).
+   * "Next check in 12 requests" shows the dynamic schedule.
 4. **(60 s) Benchmark:**
-   * Run Recency-heavy: LRU/SC win and LFU collapses.
-   * Run Mixed: LFU wins and Adaptive ends on LFU.
-   * Point at the eval overhead column, then export CSV.
-5. **(45 s) API demo:** TTL 5 s, 300 ms delay. Send a batch: the first request is a ~300 ms miss, repeats are sub-millisecond hits. Wait 5 s and send again: a MISS caused by expiry.
-6. **(15 s)** Close: `./build/test_cache` shows 107 checks with 0 failures, and the library is reusable (`examples/`).
+   * Run Changing. Show the hit-rate-over-time line chart (the policies cross as the phases change) and the fixed-vs-dynamic timelines.
+   * Point at the metric card: dynamic cuts evaluation overhead by about 70–80%.
+   * Run Recency-heavy: LFU collapses and LFU + aging recovers most of the gap.
+   * Export CSV.
+5. **(45 s) API demo:** TTL 5 s, 300 ms delay.
+   * Send a batch: misses take about 300 ms and hits are sub-millisecond, as the cached-vs-uncached bars show.
+   * Wait 5 s and send again: a pink EXPIRED bar.
+6. **(15 s)** Close:
+   * `build\test_cache.exe` gives 122 checks, 0 failures.
+   * `check_memory.bat` gives no analyzer warnings, 0 leaks and 0 errors.
+   * The library is reusable (`examples/`).
+   * Tip: `http://127.0.0.1:5000/?demo=sc` (or `lru`, `lfu`, `adaptive`, `bench`, `api`) replays a scenario instantly if time is short.
