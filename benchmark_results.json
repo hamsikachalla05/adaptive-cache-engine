@@ -1,0 +1,459 @@
+[
+ {
+  "workload": "recency",
+  "results": [
+   {
+    "policy": "LRU",
+    "requests": 50000,
+    "hits": 48460,
+    "misses": 1540,
+    "hit_rate": 96.92,
+    "evictions": 1490,
+    "time_ms": 4.748,
+    "ns_per_request": 95.0,
+    "memory_bytes_estimate": 16936,
+    "eval_ms": 0,
+    "switches": 0,
+    "final_policy": "LRU",
+    "history": []
+   },
+   {
+    "policy": "LFU",
+    "requests": 50000,
+    "hits": 5928,
+    "misses": 44072,
+    "hit_rate": 11.86,
+    "evictions": 44022,
+    "time_ms": 26.799,
+    "ns_per_request": 536.0,
+    "memory_bytes_estimate": 17144,
+    "eval_ms": 0,
+    "switches": 0,
+    "final_policy": "LFU",
+    "history": []
+   },
+   {
+    "policy": "Second Chance",
+    "requests": 50000,
+    "hits": 48248,
+    "misses": 1752,
+    "hit_rate": 96.5,
+    "evictions": 1702,
+    "time_ms": 5.061,
+    "ns_per_request": 101.2,
+    "memory_bytes_estimate": 16344,
+    "eval_ms": 0,
+    "switches": 0,
+    "final_policy": "Second Chance",
+    "history": []
+   },
+   {
+    "policy": "Adaptive",
+    "requests": 50000,
+    "hits": 48460,
+    "misses": 1540,
+    "hit_rate": 96.92,
+    "evictions": 1490,
+    "time_ms": 27.249,
+    "ns_per_request": 545.0,
+    "memory_bytes_estimate": 48936,
+    "eval_ms": 20.901,
+    "switches": 0,
+    "final_policy": "LRU",
+    "history": []
+   }
+  ],
+  "best": "LRU",
+  "repeats": 5,
+  "capacity": 50,
+  "unique_keys": 500
+ },
+ {
+  "workload": "frequency",
+  "results": [
+   {
+    "policy": "LRU",
+    "requests": 50000,
+    "hits": 26687,
+    "misses": 23313,
+    "hit_rate": 53.37,
+    "evictions": 23263,
+    "time_ms": 18.126,
+    "ns_per_request": 362.5,
+    "memory_bytes_estimate": 16936,
+    "eval_ms": 0,
+    "switches": 0,
+    "final_policy": "LRU",
+    "history": []
+   },
+   {
+    "policy": "LFU",
+    "requests": 50000,
+    "hits": 31085,
+    "misses": 18915,
+    "hit_rate": 62.17,
+    "evictions": 18865,
+    "time_ms": 14.585,
+    "ns_per_request": 291.7,
+    "memory_bytes_estimate": 17144,
+    "eval_ms": 0,
+    "switches": 0,
+    "final_policy": "LFU",
+    "history": []
+   },
+   {
+    "policy": "Second Chance",
+    "requests": 50000,
+    "hits": 25886,
+    "misses": 24114,
+    "hit_rate": 51.77,
+    "evictions": 24064,
+    "time_ms": 16.352,
+    "ns_per_request": 327.0,
+    "memory_bytes_estimate": 16344,
+    "eval_ms": 0,
+    "switches": 0,
+    "final_policy": "Second Chance",
+    "history": []
+   },
+   {
+    "policy": "Adaptive",
+    "requests": 50000,
+    "hits": 27598,
+    "misses": 22402,
+    "hit_rate": 55.2,
+    "evictions": 22352,
+    "time_ms": 72.672,
+    "ns_per_request": 1453.4,
+    "memory_bytes_estimate": 49144,
+    "eval_ms": 52.49,
+    "switches": 1,
+    "final_policy": "LFU",
+    "history": [
+     {
+      "request": 39500,
+      "from": "LRU",
+      "to": "LFU",
+      "rates": [
+       51.6,
+       57.0,
+       50.0
+      ]
+     }
+    ]
+   }
+  ],
+  "best": "LFU",
+  "repeats": 5,
+  "capacity": 50,
+  "unique_keys": 500
+ },
+ {
+  "workload": "uniform",
+  "results": [
+   {
+    "policy": "LRU",
+    "requests": 50000,
+    "hits": 5092,
+    "misses": 44908,
+    "hit_rate": 10.18,
+    "evictions": 44858,
+    "time_ms": 22.76,
+    "ns_per_request": 455.2,
+    "memory_bytes_estimate": 16936,
+    "eval_ms": 0,
+    "switches": 0,
+    "final_policy": "LRU",
+    "history": []
+   },
+   {
+    "policy": "LFU",
+    "requests": 50000,
+    "hits": 5016,
+    "misses": 44984,
+    "hit_rate": 10.03,
+    "evictions": 44934,
+    "time_ms": 29.019,
+    "ns_per_request": 580.4,
+    "memory_bytes_estimate": 17144,
+    "eval_ms": 0,
+    "switches": 0,
+    "final_policy": "LFU",
+    "history": []
+   },
+   {
+    "policy": "Second Chance",
+    "requests": 50000,
+    "hits": 5060,
+    "misses": 44940,
+    "hit_rate": 10.12,
+    "evictions": 44890,
+    "time_ms": 23.574,
+    "ns_per_request": 471.5,
+    "memory_bytes_estimate": 16344,
+    "eval_ms": 0,
+    "switches": 0,
+    "final_policy": "Second Chance",
+    "history": []
+   },
+   {
+    "policy": "Adaptive",
+    "requests": 50000,
+    "hits": 5092,
+    "misses": 44908,
+    "hit_rate": 10.18,
+    "evictions": 44858,
+    "time_ms": 98.01,
+    "ns_per_request": 1960.2,
+    "memory_bytes_estimate": 48936,
+    "eval_ms": 73.355,
+    "switches": 0,
+    "final_policy": "LRU",
+    "history": []
+   }
+  ],
+  "best": "LRU",
+  "repeats": 5,
+  "capacity": 50,
+  "unique_keys": 500
+ },
+ {
+  "workload": "sequential",
+  "results": [
+   {
+    "policy": "LRU",
+    "requests": 50000,
+    "hits": 0,
+    "misses": 50000,
+    "hit_rate": 0.0,
+    "evictions": 49950,
+    "time_ms": 25.615,
+    "ns_per_request": 512.3,
+    "memory_bytes_estimate": 16936,
+    "eval_ms": 0,
+    "switches": 0,
+    "final_policy": "LRU",
+    "history": []
+   },
+   {
+    "policy": "LFU",
+    "requests": 50000,
+    "hits": 0,
+    "misses": 50000,
+    "hit_rate": 0.0,
+    "evictions": 49950,
+    "time_ms": 29.451,
+    "ns_per_request": 589.0,
+    "memory_bytes_estimate": 17144,
+    "eval_ms": 0,
+    "switches": 0,
+    "final_policy": "LFU",
+    "history": []
+   },
+   {
+    "policy": "Second Chance",
+    "requests": 50000,
+    "hits": 0,
+    "misses": 50000,
+    "hit_rate": 0.0,
+    "evictions": 49950,
+    "time_ms": 24.733,
+    "ns_per_request": 494.7,
+    "memory_bytes_estimate": 16344,
+    "eval_ms": 0,
+    "switches": 0,
+    "final_policy": "Second Chance",
+    "history": []
+   },
+   {
+    "policy": "Adaptive",
+    "requests": 50000,
+    "hits": 0,
+    "misses": 50000,
+    "hit_rate": 0.0,
+    "evictions": 49950,
+    "time_ms": 101.569,
+    "ns_per_request": 2031.4,
+    "memory_bytes_estimate": 48936,
+    "eval_ms": 74.224,
+    "switches": 0,
+    "final_policy": "LRU",
+    "history": []
+   }
+  ],
+  "best": "LRU",
+  "repeats": 5,
+  "capacity": 50,
+  "unique_keys": 500
+ },
+ {
+  "workload": "mixed",
+  "results": [
+   {
+    "policy": "LRU",
+    "requests": 50000,
+    "hits": 15461,
+    "misses": 34539,
+    "hit_rate": 30.92,
+    "evictions": 34489,
+    "time_ms": 22.359,
+    "ns_per_request": 447.2,
+    "memory_bytes_estimate": 16936,
+    "eval_ms": 0,
+    "switches": 0,
+    "final_policy": "LRU",
+    "history": []
+   },
+   {
+    "policy": "LFU",
+    "requests": 50000,
+    "hits": 21872,
+    "misses": 28128,
+    "hit_rate": 43.74,
+    "evictions": 28078,
+    "time_ms": 19.218,
+    "ns_per_request": 384.4,
+    "memory_bytes_estimate": 17144,
+    "eval_ms": 0,
+    "switches": 0,
+    "final_policy": "LFU",
+    "history": []
+   },
+   {
+    "policy": "Second Chance",
+    "requests": 50000,
+    "hits": 14763,
+    "misses": 35237,
+    "hit_rate": 29.53,
+    "evictions": 35187,
+    "time_ms": 19.89,
+    "ns_per_request": 397.8,
+    "memory_bytes_estimate": 16344,
+    "eval_ms": 0,
+    "switches": 0,
+    "final_policy": "Second Chance",
+    "history": []
+   },
+   {
+    "policy": "Adaptive",
+    "requests": 50000,
+    "hits": 19970,
+    "misses": 30030,
+    "hit_rate": 39.94,
+    "evictions": 29980,
+    "time_ms": 93.312,
+    "ns_per_request": 1866.2,
+    "memory_bytes_estimate": 49144,
+    "eval_ms": 69.618,
+    "switches": 1,
+    "final_policy": "LFU",
+    "history": [
+     {
+      "request": 13000,
+      "from": "LRU",
+      "to": "LFU",
+      "rates": [
+       29.8,
+       35.6,
+       27.8
+      ]
+     }
+    ]
+   }
+  ],
+  "best": "LFU",
+  "repeats": 5,
+  "capacity": 50,
+  "unique_keys": 15496
+ },
+ {
+  "workload": "changing",
+  "results": [
+   {
+    "policy": "LRU",
+    "requests": 50000,
+    "hits": 29588,
+    "misses": 20412,
+    "hit_rate": 59.18,
+    "evictions": 20362,
+    "time_ms": 14.411,
+    "ns_per_request": 288.2,
+    "memory_bytes_estimate": 16936,
+    "eval_ms": 0,
+    "switches": 0,
+    "final_policy": "LRU",
+    "history": []
+   },
+   {
+    "policy": "LFU",
+    "requests": 50000,
+    "hits": 19541,
+    "misses": 30459,
+    "hit_rate": 39.08,
+    "evictions": 30409,
+    "time_ms": 19.917,
+    "ns_per_request": 398.3,
+    "memory_bytes_estimate": 17144,
+    "eval_ms": 0,
+    "switches": 0,
+    "final_policy": "LFU",
+    "history": []
+   },
+   {
+    "policy": "Second Chance",
+    "requests": 50000,
+    "hits": 29025,
+    "misses": 20975,
+    "hit_rate": 58.05,
+    "evictions": 20925,
+    "time_ms": 13.16,
+    "ns_per_request": 263.2,
+    "memory_bytes_estimate": 16344,
+    "eval_ms": 0,
+    "switches": 0,
+    "final_policy": "Second Chance",
+    "history": []
+   },
+   {
+    "policy": "Adaptive",
+    "requests": 50000,
+    "hits": 29001,
+    "misses": 20999,
+    "hit_rate": 58.0,
+    "evictions": 20949,
+    "time_ms": 64.586,
+    "ns_per_request": 1291.7,
+    "memory_bytes_estimate": 48344,
+    "eval_ms": 45.962,
+    "switches": 2,
+    "final_policy": "Second Chance",
+    "history": [
+     {
+      "request": 20500,
+      "from": "LRU",
+      "to": "LFU",
+      "rates": [
+       33.6,
+       38.8,
+       31.8
+      ]
+     },
+     {
+      "request": 36500,
+      "from": "LFU",
+      "to": "Second Chance",
+      "rates": [
+       84.4,
+       79.2,
+       85.0
+      ]
+     }
+    ]
+   }
+  ],
+  "best": "LRU",
+  "repeats": 5,
+  "capacity": 50,
+  "unique_keys": 5476
+ }
+]
