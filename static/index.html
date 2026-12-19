@@ -16,6 +16,7 @@
     <button class="tab" data-tab="api">API Caching Demo</button>
   </nav>
 </header>
+<div id="tooltip" class="hidden"></div>
 
 <main>
 <!-- ================= SIMULATOR ================= -->
@@ -53,7 +54,7 @@
         <button id="sim-step">Step</button>
         <button id="sim-play">Play</button>
       </div>
-      <label class="speed">Speed <input id="sim-speed" type="range" min="150" max="1500" value="700"></label>
+      <label>Speed <input id="sim-speed" type="range" min="150" max="1500" value="700"></label>
       <div class="queue" id="sim-queue"></div>
     </aside>
 
@@ -62,31 +63,37 @@
       <div class="card">
         <div class="card-head">
           <h3 id="viz-title">Data structure</h3>
-          <div class="chips"><span id="sim-evicted" class="chip evict hidden"></span><span id="sim-result" class="chip"></span></div>
+          <div class="outcome" id="sim-outcome"></div>
         </div>
         <div id="viz"></div>
         <div class="legend">
-          <span><i class="sw hit"></i>Hit (accessed)</span><span><i class="sw ins"></i>Inserted</span>
-          <span><i class="sw sweep"></i>Inspected by clock hand</span><span><i class="sw empty"></i>Empty slot</span>
+          <span><i class="sw hit"></i>Hit</span><span><i class="sw miss"></i>Miss</span>
+          <span><i class="sw ins"></i>Inserted</span><span><i class="sw evict"></i>Evicted</span>
+          <span><i class="sw expire"></i>Expired</span><span><i class="sw victim"></i>Next victim (if a new key arrives)</span>
         </div>
         <div id="hash-view"></div>
       </div>
-      <div class="card">
-        <h3>What the C engine did</h3>
-        <ol id="sim-trace" class="trace"></ol>
-      </div>
       <div class="card hidden" id="adaptive-card">
         <div class="card-head"><h3>Adaptive engine</h3><span id="adaptive-meta" class="muted small"></span></div>
+        <div class="adaptive-top">
+          <div class="active-policy"><div class="muted small">Active policy</div><div class="name" id="adaptive-active">LRU</div>
+            <div class="muted small" id="adaptive-counts"></div></div>
+          <div><div class="muted small" style="margin-bottom:8px">Replay hit rate on the recent window (latest evaluation)</div><div id="adaptive-rates"></div></div>
+        </div>
         <p id="adaptive-reason" class="reason"></p>
-        <div id="adaptive-rates"></div>
-        <div id="adaptive-history"></div>
+        <h3 style="margin-top:16px">Policy timeline</h3>
+        <div id="sim-gantt"></div>
       </div>
+      <details class="card trace-box" open>
+        <summary>What the C engine did (step by step)</summary>
+        <ol id="sim-trace" class="trace"></ol>
+      </details>
     </div>
   </div>
 </section>
 
 <!-- ================= BENCHMARK ================= -->
-<section id="bench" class="panel">
+<section id="bench" class="panel stack">
   <div class="card">
     <h3>Workload</h3>
     <div class="form-grid">
@@ -106,21 +113,24 @@
     </div>
     <label id="b-custom-wrap" class="hidden">Custom keys (space separated)
       <textarea id="b-custom" rows="2">A B C A B D A E A B C D</textarea></label>
-    <div class="row actions"><button id="b-run" class="primary inline">Run benchmark</button>
+    <div class="row" style="margin:6px 0 0"><button id="b-run" class="primary inline">Run benchmark</button>
       <button id="b-csv" disabled>Export CSV</button><span id="b-status" class="muted"></span></div>
   </div>
-  <div id="b-output" class="hidden">
-    <div class="callout" id="b-best"></div>
-    <div class="compare" id="b-compare"></div>
+  <div id="b-output" class="hidden stack">
+    <div class="metrics" id="b-metrics"></div>
     <div class="chart-grid">
       <div class="card"><h3>Hit rate (%)</h3><canvas id="c-hit"></canvas></div>
       <div class="card"><h3>C execution time (ns / request)</h3><canvas id="c-time"></canvas></div>
       <div class="card"><h3>Evictions</h3><canvas id="c-evict"></canvas></div>
     </div>
-    <div class="card"><h3>Results</h3><div class="table-wrap"><table id="b-table"></table></div>
+    <div class="card"><h3>Hit rate over the request stream (per chunk)</h3><canvas id="c-curve" height="90"></canvas></div>
+    <div class="card"><div class="card-head"><h3>Adaptive policy timeline</h3>
+      <div class="legend"><span><i class="sw" style="background:var(--lru)"></i>LRU</span><span><i class="sw" style="background:var(--lfu)"></i>LFU</span><span><i class="sw" style="background:var(--sc)"></i>Second Chance</span></div></div>
+      <div id="b-gantt"></div></div>
+    <div class="compare" id="b-compare"></div>
+    <div class="card"><h3>All results</h3><div class="table-wrap"><table id="b-table"></table></div>
       <p class="note">Time = median of repeated runs of the C access loop only (no Python/HTTP overhead).
       Memory = <b>estimated</b> data-structure bytes from sizeof() (value strings excluded), not process memory.</p></div>
-    <div class="card"><h3>Adaptive switching timeline</h3><div id="b-history"></div></div>
   </div>
 </section>
 
@@ -147,10 +157,14 @@
     </aside>
     <div class="main-col">
       <div class="stats" id="a-summary"></div>
-      <div class="card"><h3>Server-side latency per request (ms)</h3><canvas id="c-latency" height="110"></canvas>
-        <div class="legend"><span><i class="sw hit"></i>Cache hit</span><span><i class="sw miss"></i>Cache miss</span><span><i class="sw none"></i>No cache</span></div></div>
-      <div class="card"><h3>Last response</h3><pre id="a-response" class="mono">—</pre></div>
-      <div class="card"><h3>Request log</h3><div class="table-wrap"><table id="a-log"></table></div></div>
+      <div class="card"><h3>Average response time: cached vs uncached</h3><div id="a-versus" class="versus"><span class="muted">Send a few requests to compare.</span></div></div>
+      <div class="card"><div class="card-head"><h3>Server-side latency per request (ms)</h3>
+        <div class="legend"><span><i class="sw hit"></i>Cache hit</span><span><i class="sw miss"></i>Cache miss</span><span><i class="sw expire"></i>Expired (TTL)</span><span><i class="sw none"></i>No cache</span></div></div>
+        <canvas id="c-latency" height="100"></canvas></div>
+      <div class="chart-grid two">
+        <div class="card"><h3>Last response</h3><pre id="a-response" class="mono">—</pre></div>
+        <div class="card"><h3>Request log</h3><div class="table-wrap"><table id="a-log"></table></div></div>
+      </div>
     </div>
   </div>
 </section>
