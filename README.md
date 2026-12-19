@@ -227,6 +227,11 @@ logic runs in JavaScript. Colours are fixed throughout:
   * All policies: hash buckets with collisions highlighted, and the C engine's step-by-step trace.
   * Adaptive mode: the active policy, replay hit rates and a Gantt-style policy timeline whose tooltips
     show the request range, live hit rate and reason.
+  * Step history: one row per request showing every frame's contents afterwards (f = frequency,
+    r = reference bit, underline = clock hand), the result, the evicted key and notes such as a policy switch.
+  * Playback is paced for explaining: **Play** waits 2.5 s between requests by default, adjustable from
+    0.5 to 5 s with the "Pause between steps" slider. The clock hand visibly stops on each slot it
+    inspects. **Step** advances one request per click.
 * **Benchmark:** six modes on one sequence, shown as:
   * metric cards;
   * hit-rate, time and eviction bar charts;

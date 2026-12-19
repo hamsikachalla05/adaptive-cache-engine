@@ -14,7 +14,7 @@
 | Guide | [Guide Name], [Designation] |
 | Department | [Department of Computer Science and Engineering (AI & ML)] |
 | Institution | [College Name], [City] |
-| Academic year | [2026â€“2027] |
+| Academic year | [2026–2027] |
 
 <!-- pagebreak -->
 
@@ -41,8 +41,8 @@ inputs for every policy:
 * LRU reached 97.0% hits on a recency-heavy workload, where standard LFU managed only 11.8%.
 * LFU led on frequency-heavy (62.5%) and mixed (43.3%) workloads.
 * LFU aging raised LFU's recency hit rate to 77.2%, but cost 3.7 points on the mixed workload.
-* The dynamic schedule reduced adaptive evaluations by 66â€“86% and adaptive execution time by
-  1.8â€“2.9Ã—, at a cost of up to 3.7 hit-rate points on shifting workloads.
+* The dynamic schedule reduced adaptive evaluations by 66–86% and adaptive execution time by
+  1.8–2.9×, at a cost of up to 3.7 hit-rate points on shifting workloads.
 
 All 122 C test checks and 14 Python tests pass. A static analyzer and a custom allocation checker
 reported no memory errors after one defensive fix.
@@ -170,8 +170,8 @@ underlying data structures.
 | Flask | 3.1.3 | HTTP backend |
 | Chart.js (CDN) | 4.4.1 | dashboard charts |
 | matplotlib | 3.11.2 | report charts and diagrams |
-| python-docx, Microsoft Word | â€” | report generation (DOCX, PDF) |
-| Microsoft Edge (headless) | â€” | dashboard screenshots |
+| python-docx, Microsoft Word | — | report generation (DOCX, PDF) |
+| Microsoft Edge (headless) | — | dashboard screenshots |
 | Linux alternative | gcc, Python 3 | `build.sh`, `check_memory.sh` (adds ASan/Valgrind) |
 
 ## 9. System Architecture
@@ -198,7 +198,7 @@ The system has four layers:
 
 | Data structure | Where | Why |
 |---|---|---|
-| Hash table with separate chaining (djb2 hash, 2 Ã— capacity buckets) | `hashtable.c`, all policies | O(1) average key â†’ node lookup |
+| Hash table with separate chaining (djb2 hash, 2 × capacity buckets) | `hashtable.c`, all policies | O(1) average key → node lookup |
 | Doubly linked list with sentinel head/tail | `lru.c` | O(1) unlink and move-to-front; order = recency |
 | Array of entries with counters | `lfu.c` | frequency and last-use time per entry; simple scan for victim |
 | Circular array with reference bits and a hand index | `second_chance.c` | Clock sweep with `hand = (hand + 1) % capacity` |
@@ -251,6 +251,8 @@ PUT(key, value):
 
 **Dry run** (capacity 3): A, B, C fill the list as C B A. Then A hits and moves to the front (A C B).
 Then D misses: B, the tail, is evicted, giving D A C.
+Appendix B gives complete frame-by-frame tables for LRU, LFU and Second Chance on the textbook
+reference string `7 0 1 2 0 3 0 4 2 3 0 3 2`.
 
 ### 11.3 LFU (with optional aging)
 
@@ -291,7 +293,7 @@ PUT(key, value):                          # new key
 ```
 
 **Dry run** (capacity 3): `A B C D B E`.
-* A, B and C fill slots 0â€“2 with ref = 1.
+* A, B and C fill slots 0–2 with ref = 1.
 * D finds every bit set. The hand clears all three, wraps to slot 0 and evicts A; D goes into slot 0
   and the hand moves to 1.
 * B hits and its ref is set back to 1.
@@ -309,7 +311,7 @@ The loop always ends within capacity + 1 steps.
 | eviction | O(1) | O(capacity) scan | O(capacity) scan | O(capacity) worst case (one lap) |
 | space | O(capacity): 2 pointers/entry | O(capacity): 2 counters/entry | same + 2 ints | O(capacity): 1 int/entry |
 
-* **Hash table:** O(1) average with a load factor â‰¤ 0.5, O(n) worst case. The worst case is forced in
+* **Hash table:** O(1) average with a load factor ≤ 0.5, O(n) worst case. The worst case is forced in
   a test that uses 1 bucket.
 * **Adaptive evaluation:** O(W) per evaluation (three replays of a window of W keys, each access O(1)
   to O(capacity)), plus O(capacity log capacity) for an LFU migration sort.
@@ -327,11 +329,11 @@ The loop always ends within capacity + 1 steps.
    Second Chance) with the same capacity and no TTL. All three therefore see identical sequences
    and identical starting conditions. Each replay yields a hit rate.
 3. **Rule.** Let *best* be the policy with the highest replay hit rate. The engine switches only if
-   `rate(best) âˆ’ rate(current) > threshold` (default 5 percentage points). Ties and small gains keep
+   `rate(best) − rate(current) > threshold` (default 5 percentage points). Ties and small gains keep
    the current policy, which prevents oscillation. The decision and its reason are stored and shown
    on the dashboard.
 4. **Migration.** The current entries are taken from a snapshot and ordered *least valuable first*:
-   * from LRU: tail â†’ head;
+   * from LRU: tail → head;
    * from LFU: ascending (frequency, last_used);
    * from Second Chance: circular order starting at the hand.
 
@@ -341,7 +343,7 @@ The loop always ends within capacity + 1 steps.
    only after all values have been copied.
 5. **Dynamic schedule (optional).**
    * **Interval grows while stable.** After an evaluation that keeps the policy, the next interval
-     doubles, up to 8 Ã— base. Repeated "keep" decisions suggest a stable workload, so checking soon
+     doubles, up to 8 × base. Repeated "keep" decisions suggest a stable workload, so checking soon
      would very likely give the same answer.
    * **Interval resets after a change.** After a switch, the interval returns to the base so the new
      choice is confirmed quickly.
@@ -368,7 +370,7 @@ The mechanism is deterministic and rule-based. It involves no learning or traini
   Switch records store the live hit count, from which the backend builds the Gantt-style policy
   timeline.
 * **Python wrapper.** About 200 lines. A `Cache` class with `get`, `put`, `delete`, `access`, `stats`,
-  `snapshot`, `trace`, `configure_adaptive(dynamic=â€¦)` and the `lfu_aging` option.
+  `snapshot`, `trace`, `configure_adaptive(dynamic=…)` and the `lfu_aging` option.
 * **Backend.** Flask endpoints:
   * `/api/sim/*`: step-by-step simulator with tracing enabled;
   * `/api/benchmark`: identical sequence for six modes; only the C loop is timed, median of
@@ -379,10 +381,19 @@ The mechanism is deterministic and rule-based. It involves no learning or traini
 * **Dashboard.** Dark theme with fixed colours:
   * status: green hit, red miss, amber eviction, pink expiration;
   * policy: blue LRU, orange LFU, cyan Second Chance, violet adaptive.
+* **Step history and pacing.** Below the structure view, the simulator keeps a table with one row per
+  request: every frame's contents afterwards (with frequency or reference bit, and the clock hand
+  underlined), the result, the evicted key and notes such as a policy switch. Each row is built from
+  the C snapshot returned for that request. For live explanation, Play waits 2.5 s between requests by
+  default (adjustable 0.5–5 s), and the clock hand pauses on each slot it inspects. Step advances one
+  request per click.
+* **Frame-by-frame trace generator.** `trace_tables.py` produces the same kind of table as a document
+  (`docs/FRAME_TRACES.md`) by running sequences through the C engine. Appendix B reproduces three of
+  these tables.
 
 ## 15. Flowcharts and Architecture Diagrams
 
-Figures 1â€“5 above show:
+Figures 1–5 above show:
 * the architecture (Figure 1);
 * the LRU structure (Figure 2);
 * the request flow (Figure 3);
@@ -400,18 +411,18 @@ They are generated by `report/diagrams.py`, so they can be regenerated after cod
 |---|---|
 | Hash collisions | 1-bucket table: get through the chain; remove the head, middle and tail; overwrite |
 | Empty cache / capacity one | misses on empty; capacity 1 evicts correctly (all policies) |
-| Repeated requests, overflow, duplicates | 1 miss + 4 hits; 5 keys into 3 â†’ 2 evictions; update is not an eviction |
+| Repeated requests, overflow, duplicates | 1 miss + 4 hits; 5 keys into 3 → 2 evictions; update is not an eviction |
 | LRU node movement | exact list order after each step; prev links consistent with next links |
 | LFU frequency and ties | counts increment; tie broken by least recent use |
 | LFU aging | aging evicts the stale key; minimum 1; setting survives reset |
 | Second Chance | new ref = 1; hit sets ref; all-bits-set sweep; wraparound of the hand |
 | Next-victim prediction | 3,000 random requests per policy: predicted victim = actual eviction |
 | TTL | hit before expiry, EXPIRED at expiry, counted separately; TTL 0 never expires |
-| Adaptive switching | LRU â†’ LFU on a hot-key-plus-scan pattern; equal results keep the policy |
-| Dynamic schedule | stable: 4 evaluations instead of 20, interval capped at 8Ã—; hit-rate drop â†’ early evaluation |
+| Adaptive switching | LRU → LFU on a hot-key-plus-scan pattern; equal results keep the policy |
+| Dynamic schedule | stable: 4 evaluations instead of 20, interval capped at 8×; hit-rate drop → early evaluation |
 | Migration | values and expiry preserved; LRU order respected; expired entries dropped |
 | Invalid inputs | capacity 0, unknown policy, negative TTL, NULL/empty/long/space keys, NULL value |
-| Memory and consistency | 20,000 random operations: hash count = size â‰¤ capacity; 2,000 create/free rounds |
+| Memory and consistency | 20,000 random operations: hash count = size ≤ capacity; 2,000 create/free rounds |
 
 **Python and Flask tests** (`tests/test_python.py`): **14 tests, all passing**. They cover wrapper
 get/put/delete, eviction order, values containing quotes, real-clock TTL, invalid input, adaptive
@@ -431,6 +442,10 @@ the policy-timeline segments, and the API demo's HIT/MISS/EXPIRED/NO CACHE behav
 
 **Frontend integration.** Each scripted demo (`?demo=lru|lfu|sc|adaptive|bench|api`) was rendered in
 headless Edge against the running backend. The screenshots in Section 18 are those renders.
+The Step history table was checked in the browser against the engine's own state: in the Second
+Chance scenario `A B C D E B F` (5 frames), every row matched the C snapshot. The final row shows the
+full sweep that evicts A and leaves the hand on slot 1. The playback delay was also checked: after
+2 s of Play at the default 2.5 s pause, exactly one request had run.
 
 ## 17. Results and Performance Analysis
 
@@ -447,7 +462,7 @@ headless Edge against the running backend. The screenshots in Section 18 are tho
 | uniform | all keys equally likely |
 | sequential | loop over all 500 keys |
 | mixed | 70% Zipf keys + 30% one-time scan keys |
-| changing | frequency phase â†’ mixed phase â†’ recency phase |
+| changing | frequency phase → mixed phase → recency phase |
 
 **Hit rate (%)**
 
@@ -486,21 +501,21 @@ headless Edge against the running backend. The screenshots in Section 18 are tho
 
 **Original vs optimized.**
 
-| Workload | LFU â†’ LFU + aging (hit %) | Adaptive fixed â†’ dynamic (hit %) | Evaluations fixed â†’ dynamic | Eval ms fixed â†’ dynamic |
+| Workload | LFU → LFU + aging (hit %) | Adaptive fixed → dynamic (hit %) | Evaluations fixed → dynamic | Eval ms fixed → dynamic |
 |---|---|---|---|---|
-| recency | 11.81 â†’ 77.19 (**+65.38**) | 97.00 â†’ 97.00 (0.00) | 100 â†’ 14 | 18.9 â†’ 3.2 |
-| frequency | 62.45 â†’ 61.96 (âˆ’0.49) | 57.47 â†’ 56.82 (âˆ’0.65) | 100 â†’ 27 | 51.3 â†’ 14.2 |
-| uniform | 9.97 â†’ 10.05 (+0.08) | 10.13 â†’ 10.13 (0.00) | 100 â†’ 14 | 78.2 â†’ 11.0 |
-| sequential | 0.00 â†’ 0.00 | 0.00 â†’ 0.00 | 100 â†’ 14 | 72.7 â†’ 9.6 |
-| mixed | 43.34 â†’ 39.64 (**âˆ’3.70**) | 40.53 â†’ 36.86 (**âˆ’3.67**) | 100 â†’ 23 | 66.6 â†’ 15.1 |
-| changing | 39.36 â†’ 50.99 (**+11.63**) | 59.10 â†’ 56.01 (**âˆ’3.09**) | 100 â†’ 34 | 47.4 â†’ 17.3 |
+| recency | 11.81 → 77.19 (**+65.38**) | 97.00 → 97.00 (0.00) | 100 → 14 | 18.9 → 3.2 |
+| frequency | 62.45 → 61.96 (−0.49) | 57.47 → 56.82 (−0.65) | 100 → 27 | 51.3 → 14.2 |
+| uniform | 9.97 → 10.05 (+0.08) | 10.13 → 10.13 (0.00) | 100 → 14 | 78.2 → 11.0 |
+| sequential | 0.00 → 0.00 | 0.00 → 0.00 | 100 → 14 | 72.7 → 9.6 |
+| mixed | 43.34 → 39.64 (**−3.70**) | 40.53 → 36.86 (**−3.67**) | 100 → 23 | 66.6 → 15.1 |
+| changing | 39.36 → 50.99 (**+11.63**) | 59.10 → 56.01 (**−3.09**) | 100 → 34 | 47.4 → 17.3 |
 
 ![Figure 8: Adaptive evaluation overhead, fixed vs dynamic schedule](../docs/charts/eval_overhead.png)
 
 * **Dynamic schedule.**
-  * Evaluations fell by 66â€“86% and evaluation time by 63â€“87%. Adaptive execution time fell 1.8â€“2.9Ã—
+  * Evaluations fell by 66–86% and evaluation time by 63–87%. Adaptive execution time fell 1.8–2.9×
     on every workload.
-  * Hit rate was unchanged on stable workloads but lower on mixed (âˆ’3.67) and changing (âˆ’3.09). A
+  * Hit rate was unchanged on stable workloads but lower on mixed (−3.67) and changing (−3.09). A
     gradual change does not always drop the live hit rate by more than 5 points, so it is detected
     only at the next, longer, scheduled check.
   * On one seed of the changing workload the dynamic mode was better (61.25% vs 58.00%), because it
@@ -510,19 +525,19 @@ headless Edge against the running backend. The screenshots in Section 18 are tho
   * It removes LFU's pathological failure on shifting popularity, but slightly hurts stable
     workloads at an interval of 500.
   * The sensitivity sweep (Figure 9) shows a clear trade-off. Short intervals help shifting
-    workloads; long intervals (1000â€“2500) even beat standard LFU on frequency (64.8% vs 62.2%) and
+    workloads; long intervals (1000–2500) even beat standard LFU on frequency (64.8% vs 62.2%) and
     mixed (44.5% vs 43.7%) for seed 42.
 
 ![Figure 9: LFU aging interval sensitivity (seed 42)](../docs/charts/aging_sensitivity.png)
 
 * **Adaptive vs best single policy.** On average neither adaptive mode beat the best fixed policy
   for a given workload. Their value is reaching close to it without knowing the workload in advance,
-  at about 2Ã— (dynamic) to 4Ã— (fixed) the C time of a single policy. On the changing workload with
+  at about 2× (dynamic) to 4× (fixed) the C time of a single policy. On the changing workload with
   base interval 1000 (seed 42), adaptive (fixed) reached 64.9%, above LRU's 59.4%. That is a single
   case, not a general result.
 
 **API caching demonstration** (artificial 250 ms backend delay, LRU, TTL 0.5 s; one recorded run).
-* Cache hits took 0.12â€“0.20 ms server-side, while misses and uncached calls took about 250 ms.
+* Cache hits took 0.12–0.20 ms server-side, while misses and uncached calls took about 250 ms.
 * An entry requested after its TTL had passed showed as EXPIRED and paid the full delay again.
 * These latencies measure the Flask handler with a *simulated* delay. They are not real external-API
   latencies, and they are separate from the C execution times above.
@@ -592,7 +607,7 @@ knowledge of the workload, at a measurable cost.
 
 The two optimizations illustrate engineering trade-offs:
 * LFU aging fixes LFU's worst case but slightly hurts its best case.
-* The dynamic evaluation schedule makes adaptivity 2â€“3Ã— cheaper, but reacts more slowly to gradual change.
+* The dynamic evaluation schedule makes adaptivity 2–3× cheaper, but reacts more slowly to gradual change.
 
 Keeping each optimization optional, and reporting its measured effect honestly, was as important as
 implementing it.
@@ -600,9 +615,9 @@ implementing it.
 ## 23. References
 
 [1] L. A. Belady, "A study of replacement algorithms for a virtual-storage computer," *IBM Systems
-Journal*, vol. 5, no. 2, pp. 78â€“101, 1966.
+Journal*, vol. 5, no. 2, pp. 78–101, 1966.
 
-[2] F. J. CorbatÃ³, "A Paging Experiment with the Multics System," MIT Project MAC Report MAC-M-384, 1968.
+[2] F. J. Corbató, "A Paging Experiment with the Multics System," MIT Project MAC Report MAC-M-384, 1968.
 
 [3] A. Silberschatz, P. B. Galvin and G. Gagne, *Operating System Concepts*, 10th ed., Wiley, 2018.
 
@@ -636,7 +651,7 @@ https://gcc.gnu.org/onlinedocs/gcc/Static-Analyzer-Options.html
 
 [14] Chart.js contributors, "Chart.js documentation." https://www.chartjs.org/docs/
 
-## 24. Appendix: Reproducing the Results
+## 24. Appendix A: Reproducing the Results
 
 ```
 build.bat                      (or: sh build.sh)
@@ -644,6 +659,79 @@ build\test_cache.exe           -> 122 checks, 0 failed
 check_memory.bat               -> no analyzer warnings; 0 leaks, 0 errors
 python -m unittest discover tests
 python benchmark.py            -> benchmark_results.json, docs/benchmark_tables.md, docs/charts/
-python report/diagrams.py      -> report/figures/
+python trace_tables.py         -> docs/FRAME_TRACES.md (frame-by-frame tables)
+python report/diagrams.py      -> docs/figures/
 python report/build_report.py  -> report/Adaptive_Cache_Engine_Report.docx (+ .pdf via Word)
 ```
+
+## 25. Appendix B: Frame-by-Frame Traces
+
+Generated by `python trace_tables.py` from the C engine; each row is the state after that request. f = LFU frequency, t = LFU last-use time (smaller = older), r = Second Chance reference bit, Hand = next frame the clock inspects. More traces (all-bits-set sweep, LFU aging, both adaptive modes) are in `docs/FRAME_TRACES.md`.
+
+### B.1 LRU: textbook reference string, 3 frames
+
+Sequence: `7 0 1 2 0 3 0 4 2 3 0 3 2`
+
+| Step | Request | Result | List after (MRU → LRU) | Evicted | What happened |
+|---|---|---|---|---|---|
+| 1 | 7 | MISS | 7 | — | inserted at front |
+| 2 | 0 | MISS | 0 → 7 | — | inserted at front |
+| 3 | 1 | MISS | 1 → 0 → 7 | — | inserted at front |
+| 4 | 2 | MISS | 2 → 1 → 0 | 7 | inserted at front, tail node removed |
+| 5 | 0 | **HIT** | 0 → 2 → 1 | — | moved to front (most recent) |
+| 6 | 3 | MISS | 3 → 0 → 2 | 1 | inserted at front, tail node removed |
+| 7 | 0 | **HIT** | 0 → 3 → 2 | — | moved to front (most recent) |
+| 8 | 4 | MISS | 4 → 0 → 3 | 2 | inserted at front, tail node removed |
+| 9 | 2 | MISS | 2 → 4 → 0 | 3 | inserted at front, tail node removed |
+| 10 | 3 | MISS | 3 → 2 → 4 | 0 | inserted at front, tail node removed |
+| 11 | 0 | MISS | 0 → 3 → 2 | 4 | inserted at front, tail node removed |
+| 12 | 3 | **HIT** | 3 → 0 → 2 | — | moved to front (most recent) |
+| 13 | 2 | **HIT** | 2 → 3 → 0 | — | moved to front (most recent) |
+
+**Total:** 4 hits, 9 misses, hit rate 30.77%, 6 evictions.
+
+### B.2 LFU: same string, 3 frames
+
+Sequence: `7 0 1 2 0 3 0 4 2 3 0 3 2`
+
+| Step | Request | Result | Frame 0 | Frame 1 | Frame 2 | Evicted | What happened |
+|---|---|---|---|---|---|---|---|
+| 1 | 7 | MISS | 7 (f=1, t=1) | — | — | — | new entry, f=1 |
+| 2 | 0 | MISS | 7 (f=1, t=1) | 0 (f=1, t=2) | — | — | new entry, f=1 |
+| 3 | 1 | MISS | 7 (f=1, t=1) | 0 (f=1, t=2) | 1 (f=1, t=3) | — | new entry, f=1 |
+| 4 | 2 | MISS | 2 (f=1, t=4) | 0 (f=1, t=2) | 1 (f=1, t=3) | 7 | tie on lowest frequency, oldest t evicted; new entry, f=1 |
+| 5 | 0 | **HIT** | 2 (f=1, t=4) | 0 (f=2, t=5) | 1 (f=1, t=3) | — | frequency +1 |
+| 6 | 3 | MISS | 2 (f=1, t=4) | 0 (f=2, t=5) | 3 (f=1, t=6) | 1 | tie on lowest frequency, oldest t evicted; new entry, f=1 |
+| 7 | 0 | **HIT** | 2 (f=1, t=4) | 0 (f=3, t=7) | 3 (f=1, t=6) | — | frequency +1 |
+| 8 | 4 | MISS | 4 (f=1, t=8) | 0 (f=3, t=7) | 3 (f=1, t=6) | 2 | tie on lowest frequency, oldest t evicted; new entry, f=1 |
+| 9 | 2 | MISS | 4 (f=1, t=8) | 0 (f=3, t=7) | 2 (f=1, t=9) | 3 | tie on lowest frequency, oldest t evicted; new entry, f=1 |
+| 10 | 3 | MISS | 3 (f=1, t=10) | 0 (f=3, t=7) | 2 (f=1, t=9) | 4 | tie on lowest frequency, oldest t evicted; new entry, f=1 |
+| 11 | 0 | **HIT** | 3 (f=1, t=10) | 0 (f=4, t=11) | 2 (f=1, t=9) | — | frequency +1 |
+| 12 | 3 | **HIT** | 3 (f=2, t=12) | 0 (f=4, t=11) | 2 (f=1, t=9) | — | frequency +1 |
+| 13 | 2 | **HIT** | 3 (f=2, t=12) | 0 (f=4, t=11) | 2 (f=2, t=13) | — | frequency +1 |
+
+**Total:** 5 hits, 8 misses, hit rate 38.46%, 5 evictions.
+
+### B.3 Second Chance (Clock): same string, 3 frames
+
+Sequence: `7 0 1 2 0 3 0 4 2 3 0 3 2`
+
+| Step | Request | Result | Frame 0 | Frame 1 | Frame 2 | Hand after | Evicted | What happened |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 7 | MISS | 7 (r=1) | — | — | 0 | — | empty frame used |
+| 2 | 0 | MISS | 7 (r=1) | 0 (r=1) | — | 0 | — | empty frame used |
+| 3 | 1 | MISS | 7 (r=1) | 0 (r=1) | 1 (r=1) | 0 | — | empty frame used |
+| 4 | 2 | MISS | 2 (r=1) | 0 (r=0) | 1 (r=0) | 1 | 7 | second chance to 7, 0, 1 (bit 1 → 0), then evict first frame with bit 0 |
+| 5 | 0 | **HIT** | 2 (r=1) | 0 (r=1) | 1 (r=0) | 1 | — | ref bit set to 1 |
+| 6 | 3 | MISS | 2 (r=1) | 0 (r=0) | 3 (r=1) | 0 | 1 | second chance to 0 (bit 1 → 0), then evict first frame with bit 0 |
+| 7 | 0 | **HIT** | 2 (r=1) | 0 (r=1) | 3 (r=1) | 0 | — | ref bit set to 1 |
+| 8 | 4 | MISS | 4 (r=1) | 0 (r=0) | 3 (r=0) | 1 | 2 | second chance to 2, 0, 3 (bit 1 → 0), then evict first frame with bit 0 |
+| 9 | 2 | MISS | 4 (r=1) | 2 (r=1) | 3 (r=0) | 2 | 0 | hand found bit 0, evicted |
+| 10 | 3 | **HIT** | 4 (r=1) | 2 (r=1) | 3 (r=1) | 2 | — | ref bit set to 1 |
+| 11 | 0 | MISS | 4 (r=0) | 2 (r=0) | 0 (r=1) | 0 | 3 | second chance to 3, 4, 2 (bit 1 → 0), then evict first frame with bit 0 |
+| 12 | 3 | MISS | 3 (r=1) | 2 (r=0) | 0 (r=1) | 1 | 4 | hand found bit 0, evicted |
+| 13 | 2 | **HIT** | 3 (r=1) | 2 (r=1) | 0 (r=1) | 1 | — | ref bit set to 1 |
+
+**Total:** 4 hits, 9 misses, hit rate 30.77%, 6 evictions.
+
+

@@ -80,9 +80,15 @@ def add_table(document, rows):
     table = document.add_table(rows=len(cells), cols=len(cells[0]))
     table.style = "Table Grid"
     table.alignment = WD_TABLE_ALIGNMENT.CENTER
+    # Column widths proportional to the longest text in each column (short columns stay narrow).
+    longest = [max(min(len(row[c]), 40) for row in cells) for c in range(len(cells[0]))]
+    weights = [max(7, n) for n in longest]
+    widths = [Inches(6.5 * w / sum(weights)) for w in weights]
+    table.autofit = False
     for r, row in enumerate(cells):
         for c, value in enumerate(row):
             cell = table.cell(r, c)
+            cell.width = widths[c]
             cell.text = ""
             paragraph = cell.paragraphs[0]
             add_inline(paragraph, value, size=8.5)
