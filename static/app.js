@@ -54,7 +54,34 @@ function gantt(container, rows) {
 }
 
 // ================= A. SIMULATOR =================
-let queue = [], outcomes = [], queuePos = 0, playing = false, lastState = null;
+let queue = [], outcomes = [], queuePos = 0, playing = false, lastState = null, history = [];
+
+// One row per request: what each frame holds AFTER the request (from the C snapshot).
+function historyRow(state, key) {
+  const s = state.stats, facts = traceFacts(state.trace);
+  const frame = (e, i) => {
+    if (!e.in_use) return '<span class="frame empty">—</span>';
+    const meta = s.policy === "LFU" ? ` f=${e.frequency}` : s.policy === "Second Chance" ? ` r=${e.ref_bit}` : "";
+    const cls = e.key === key ? (state.hit ? "used" : "new") : "";
+    const hand = s.policy === "Second Chance" && i === s.hand ? " at-hand" : "";
+    return `<span class="frame ${cls}${hand}">${esc(e.key)}${meta}</span>`;
+  };
+  const result = facts.expired ? '<span class="pill EXPIRED">EXPIRED</span>' : state.hit ? '<span class="pill HIT">HIT</span>' : '<span class="pill MISS">MISS</span>';
+  const note = facts.adaptive && facts.adaptive.includes("Switched") ? `switched to ${s.policy}` : facts.aging ? "counts halved (aging)" : "";
+  return { key, result, frames: state.entries.map(frame).join(""), evicted: facts.evicted || "—", policy: s.policy, note };
+}
+
+function drawHistory() {
+  const policy = lastState ? lastState.stats.policy : "LRU";
+  $("history-hint").textContent = policy === "LRU" ? "order = MRU → LRU (left is most recent)"
+    : policy === "LFU" ? "frames in slot order · f = frequency" : "frames in slot order · r = reference bit · underline = hand";
+  $("sim-history").innerHTML = "<tr><th>#</th><th>Request</th><th>Result</th><th>Frames after</th><th>Evicted</th><th>Policy</th><th>Note</th></tr>" +
+    (history.length ? history.map((h, i) => `<tr><td>${i + 1}</td><td class="mono">${esc(h.key)}</td><td>${h.result}</td><td>${h.frames}</td>
+      <td class="mono">${esc(h.evicted)}</td><td>${h.policy}</td><td class="muted">${h.note}</td></tr>`).join("")
+      : '<tr><td colspan="7" class="muted">Send a request or press Step / Play to fill this table.</td></tr>');
+  const box = document.querySelector(".history");
+  box.scrollTop = box.scrollHeight;                 // keep the newest row in view
+}
 
 function speed() { return 1650 - Number($("sim-speed").value); }
 
@@ -68,8 +95,10 @@ async function simReset() {
     interval: $("sim-interval").value, threshold: $("sim-threshold").value, aging: $("sim-aging").value,
   });
   lastState = null;
+  history = [];
   loadQueue();
   render(state, null);
+  drawHistory();
 }
 
 async function simSend(key) {
@@ -78,6 +107,8 @@ async function simSend(key) {
     const state = await post("/api/sim/request", { key });
     await animateSweep(state);
     render(state, key);
+    history.push(historyRow(state, key));
+    drawHistory();
     return state;
   } catch (err) { alert(err.message); stopPlay(); return null; }
 }

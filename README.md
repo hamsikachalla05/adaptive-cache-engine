@@ -53,6 +53,13 @@ Second Chance layout: ![Clock](docs/figures/clock.png)
 
 Algorithms, pseudocode, dry runs and complexity are in `CODE_EXPLANATION.md`.
 
+**Frame-by-frame tables:** [`docs/FRAME_TRACES.md`](docs/FRAME_TRACES.md) has a step-by-step table for
+each policy. Each table runs the textbook reference string `7 0 1 2 0 3 0 4 2 3 0 3 2` with 3 frames and
+shows, after every request, what each frame holds, hit or miss, what was evicted and why. It also covers
+the all-bits-set clock sweep, LFU with and without aging, and adaptive switching. The tables are generated
+from the real C engine by `python trace_tables.py`. The dashboard simulator shows the same table live
+("Step history") as you step through a sequence.
+
 ## Folder structure
 
 ```

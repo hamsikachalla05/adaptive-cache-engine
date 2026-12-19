@@ -13,6 +13,11 @@
 9. `core/memcheck.c` and `check_memory.bat` (10 min)
 10. `cache_engine.py`, then skim `app.py` (20 min)
 
+**Tip:** to see the flow request by request, work through `docs/FRAME_TRACES.md` alongside this file.
+It has one row per request, showing every frame's contents after it (plus f, t, r and the hand),
+hit or miss, the evicted key, and the reason. It is generated from the C engine (`python trace_tables.py`),
+so it always matches the code. Try predicting each row before reading it.
+
 ---
 
 ## 1. Hash table (`hashtable.c`)

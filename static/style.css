@@ -200,6 +200,15 @@ tr.best td { background: rgba(76,141,255,.07); }
 .pill { font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 999px; }
 .pill.HIT { background: var(--hit-soft); color: var(--hit); } .pill.MISS { background: var(--miss-soft); color: var(--miss); }
 .pill.EXPIRED { background: var(--expire-soft); color: var(--expire); } .pill.NO { background: rgba(107,115,129,.2); color: var(--muted); }
+/* ---- step history table ---- */
+.history { max-height: 320px; overflow-y: auto; }
+.history td { vertical-align: middle; }
+.frame { display: inline-block; font-family: var(--mono); font-size: 12px; padding: 1px 7px; margin: 1px 3px 1px 0;
+  border: 1px solid var(--line-strong); border-radius: 4px; background: var(--panel-2); }
+.frame.empty { color: var(--faint); border-style: dashed; background: none; }
+.frame.new { border-color: var(--accent); color: var(--accent); }
+.frame.used { border-color: var(--hit); color: var(--hit); }
+.frame.at-hand { box-shadow: inset 0 -2px 0 var(--accent); }
 .versus { display: grid; gap: 10px; }
 .versus .bar { grid-template-columns: 150px 1fr 90px; }
 .versus .fill { opacity: 1; }
